@@ -1,0 +1,212 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertCircle, ArrowDownToLine, Check, CircleHelp, Copy, ExternalLink, Headphones, Mic, MonitorPlay, Pause, Play, RefreshCw, Settings2, ShieldAlert, Sparkles, Square, Volume2, Waves, X } from 'lucide-react';
+import { SubtitleDisplay } from '../components/SubtitleDisplay';
+import { useAudioMonitor } from '../hooks/useAudioMonitor';
+import { useSettings } from '../hooks/useSettings';
+import { useSpeechRecognition } from '../hooks/useSpeechRecognition';
+import { createOverlaySession, stopOverlaySession, updateOverlaySession } from '../lib/api';
+import { isLineVisible } from '../lib/timing';
+import { LANGUAGES, type OverlaySnapshot, type SessionCredentials } from '../lib/types';
+
+const CREDENTIALS_KEY = 'voicecaption.overlay.credentials.v1';
+
+export function StudioPage() {
+  const { settings, updateSettings } = useSettings();
+  const [running, setRunning] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [sessionCredentials, setSessionCredentials] = useState<SessionCredentials | null>(() => {
+    try {
+      const raw = sessionStorage.getItem(CREDENTIALS_KEY);
+      return raw ? (JSON.parse(raw) as SessionCredentials) : null;
+    } catch { return null; }
+  });
+  const [overlayUrl, setOverlayUrl] = useState<string>(() => {
+    try {
+      const raw = sessionStorage.getItem(CREDENTIALS_KEY);
+      const saved = raw ? (JSON.parse(raw) as SessionCredentials) : null;
+      return saved?.overlayToken ? `${window.location.origin}/overlay/${saved.overlayToken}` : '';
+    } catch { return ''; }
+  });
+  const [notice, setNotice] = useState<{ type: 'error' | 'success' | 'info'; text: string } | null>(null);
+  const [isCreatingOverlay, setIsCreatingOverlay] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const audio = useAudioMonitor();
+  const speech = useSpeechRecognition(settings.recognitionLanguage);
+  const updateTimerRef = useRef<number | null>(null);
+  const latestSnapshot = useMemo<OverlaySnapshot>(() => ({
+    line: speech.line,
+    active: running && !paused && isLineVisible(speech.line, Date.now(), settings.disappearanceDelayMs),
+    updatedAt: Date.now(),
+  }), [speech.line, running, paused, settings.disappearanceDelayMs]);
+
+  const startSession = async () => {
+    setNotice(null);
+    if (!speech.supported) { speech.start(); return; }
+    speech.start();
+    try {
+      await audio.start();
+      setRunning(true);
+      setPaused(false);
+    } catch (cause) {
+      speech.stop();
+      setNotice({ type: 'error', text: cause instanceof Error ? cause.message : 'Could not start the microphone.' });
+    }
+  };
+
+  const pauseSession = () => {
+    speech.stop();
+    audio.stop();
+    if (sessionCredentials) void updateOverlaySession(sessionCredentials, settings, { line: null, active: false, updatedAt: Date.now() }).catch(() => undefined);
+    setPaused(true);
+    setNotice({ type: 'info', text: 'Session paused. Resume to continue listening.' });
+  };
+
+  const resumeSession = async () => {
+    setNotice(null);
+    speech.start();
+    try {
+      await audio.start();
+      setPaused(false);
+    } catch (cause) {
+      speech.stop();
+      setNotice({ type: 'error', text: cause instanceof Error ? cause.message : 'Could not resume the microphone.' });
+    }
+  };
+
+  const endSession = async () => {
+    speech.stop();
+    audio.stop();
+    setRunning(false);
+    setPaused(false);
+    if (sessionCredentials) {
+      try { await stopOverlaySession(sessionCredentials); } catch { /* An expired overlay session can be ignored. */ }
+    }
+    setSessionCredentials(null);
+    setOverlayUrl('');
+    try { sessionStorage.removeItem(CREDENTIALS_KEY); } catch { /* Storage may be disabled in private browsing. */ }
+    setNotice({ type: 'info', text: 'Session ended. Your microphone has been released.' });
+  };
+
+  const makeOverlay = async () => {
+    setIsCreatingOverlay(true);
+    setNotice(null);
+    try {
+      if (sessionCredentials) await stopOverlaySession(sessionCredentials).catch(() => undefined);
+      const credentials = await createOverlaySession(settings);
+      setSessionCredentials(credentials);
+      const url = `${window.location.origin}/overlay/${credentials.overlayToken}`;
+      setOverlayUrl(url);
+      let savedForThisTab = true;
+      try { sessionStorage.setItem(CREDENTIALS_KEY, JSON.stringify(credentials)); }
+      catch { savedForThisTab = false; }
+      await updateOverlaySession(credentials, settings, latestSnapshot);
+      setNotice({ type: 'success', text: savedForThisTab ? 'OBS overlay link created. It expires automatically after four hours.' : 'OBS overlay link created. Keep this tab open because browser storage is unavailable.' });
+    } catch (cause) {
+      setNotice({ type: 'error', text: cause instanceof Error ? cause.message : 'Could not create the OBS overlay. Check Neon setup.' });
+    } finally {
+      setIsCreatingOverlay(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!sessionCredentials || !running || paused) return;
+    if (updateTimerRef.current !== null) window.clearTimeout(updateTimerRef.current);
+    updateTimerRef.current = window.setTimeout(() => {
+      void updateOverlaySession(sessionCredentials, settings, latestSnapshot).catch((cause: unknown) => {
+        setNotice({ type: 'error', text: cause instanceof Error ? cause.message : 'Overlay sync failed. Check your connection.' });
+      });
+    }, 500);
+    return () => {
+      if (updateTimerRef.current !== null) window.clearTimeout(updateTimerRef.current);
+    };
+  }, [sessionCredentials, running, paused, settings, latestSnapshot]);
+
+  useEffect(() => {
+    if (speech.status === 'error') {
+      audio.stop();
+      setRunning(false);
+      setPaused(false);
+    }
+  }, [speech.status, audio.stop]);
+
+  useEffect(() => () => {
+    speech.stop();
+    audio.stop();
+  }, []);
+
+  const copyOverlay = async () => {
+    if (!overlayUrl) return;
+    try {
+      await navigator.clipboard.writeText(overlayUrl);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setNotice({ type: 'error', text: 'Clipboard permission was blocked. Copy the URL manually.' });
+    }
+  };
+
+  const currentLine = speech.line;
+  const speechLabel = speech.status === 'listening' ? 'Listening' : speech.status === 'unsupported' ? 'Unsupported browser' : speech.status === 'error' ? 'Recognition error' : paused ? 'Paused' : running ? 'Starting' : 'Standby';
+
+  return (
+    <div className="page-stack">
+      <div className="page-heading-row">
+        <div><div className="eyebrow">YOUR CREATOR WORKSPACE</div><h1>Studio <span className="heading-period">.</span></h1><p className="page-intro">Turn your voice into live captions. Your next stream starts here.</p></div>
+        <div className={`session-state ${running && !paused ? 'state-live' : ''}`}><span className="status-dot" />{running && !paused ? 'SESSION LIVE' : paused ? 'SESSION PAUSED' : 'READY TO START'}</div>
+      </div>
+
+      {notice && <div className={`notice notice-${notice.type}`} role="status"><span>{notice.type === 'error' ? <AlertCircle size={17} /> : notice.type === 'success' ? <Check size={17} /> : <CircleHelp size={17} />}</span><p>{notice.text}</p><button className="icon-button" onClick={() => setNotice(null)} aria-label="Dismiss notice"><X size={15} /></button></div>}
+
+      <div className="studio-grid">
+        <section className="studio-main-column">
+          <article className="panel session-panel">
+            <div className="panel-heading"><div><div className="panel-kicker">01 / CAPTURE</div><h2>Microphone & recognition</h2><p>Choose a language and start your live session.</p></div><div className={`engine-chip ${speech.supported ? 'engine-ready' : ''}`}><span className="engine-dot" /> Browser Speech API</div></div>
+            <div className="control-grid">
+              <label className="field"><span>Recognition language</span><select value={settings.recognitionLanguage} onChange={(event) => updateSettings({ recognitionLanguage: event.target.value })} disabled={running && !paused}>{LANGUAGES.map((option) => <option key={option.code} value={option.code}>{option.label}</option>)}</select></label>
+              <label className="field"><span>Microphone input</span><select value={audio.selectedDeviceId} onChange={(event) => audio.setSelectedDeviceId(event.target.value)} disabled={audio.isCapturing}><option value="">Default microphone</option>{audio.devices.map((device) => <option key={device.deviceId} value={device.deviceId}>{device.label}</option>)}</select></label>
+            </div>
+            <div className="audio-meter-block">
+              <div className="meter-label-row"><span><Volume2 size={15} /> Input activity</span><span className={audio.isVoiceActive ? 'meter-active-label' : ''}>{audio.isCapturing ? audio.isVoiceActive ? 'Audio above threshold' : 'Waiting for audio' : 'Microphone inactive'}</span></div>
+              <div className="audio-meter" aria-label={`Microphone level ${audio.level} percent`}><div className="audio-meter-fill" style={{ width: `${audio.level}%` }} /></div>
+            </div>
+            <div className="session-actions">
+              {!running ? <button className="button button-primary button-large" onClick={() => void startSession()}><Mic size={17} /> Start live session</button> : paused ? <button className="button button-primary" onClick={() => void resumeSession()}><Play size={16} /> Resume</button> : <button className="button button-secondary" onClick={pauseSession}><Pause size={16} /> Pause</button>}
+              {running && <button className="button button-danger-ghost" onClick={() => void endSession()}><Square size={14} /> End session</button>}
+              {!running && <span className="action-hint">Microphone permission is requested only when you start.</span>}
+            </div>
+            {audio.error && <p className="inline-error"><AlertCircle size={14} /> {audio.error}</p>}
+            {speech.error && <p className="inline-error"><AlertCircle size={14} /> {speech.error}</p>}
+            <div className="engine-disclosure"><ShieldAlert size={16} /><p><strong>Browser-managed recognition.</strong> The selected microphone is used for this input meter. The browser's speech service manages its own audio input and may send audio to its provider; microphone selection and local audio filters are not guaranteed to control that service.</p></div>
+          </article>
+
+          <article className="panel transcript-panel">
+            <div className="panel-heading panel-heading-compact"><div><div className="panel-kicker">02 / LIVE OUTPUT</div><h2>Transcript preview</h2></div><div className={`transcript-badge ${speech.status === 'listening' ? 'badge-live' : ''}`}><span className="status-dot" />{speechLabel}</div></div>
+            <div className="transcript-canvas">
+              {currentLine?.words.length ? <SubtitleDisplay line={currentLine} settings={settings} /> : <div className="transcript-empty"><div className="empty-wave"><i /><i /><i /><i /><i /></div><strong>Your words will appear here</strong><span>Start a live session and begin speaking.</span></div>}
+            </div>
+            <div className="transcript-foot"><span><Waves size={14} /> {currentLine?.words.length ?? 0} words in current segment</span><span className="timing-tag">Timing: estimated</span></div>
+          </article>
+        </section>
+
+        <aside className="studio-side-column">
+          <article className="panel overlay-panel">
+            <div className="panel-kicker">03 / STREAM OUTPUT</div><h2>OBS overlay</h2><p className="panel-copy">Add a clean, transparent caption layer to your stream.</p>
+            <div className="overlay-mini-preview"><div className="mini-checker" /><div className="mini-caption">Your voice <strong>matters.</strong></div><span className="mini-label">TRANSPARENT PREVIEW</span></div>
+            {overlayUrl ? <div className="overlay-url-block"><span>YOUR OVERLAY URL</span><div className="url-row"><input readOnly value={overlayUrl} aria-label="OBS overlay URL" /><button className="icon-button copy-button" onClick={() => void copyOverlay()} aria-label="Copy overlay URL">{copied ? <Check size={16} /> : <Copy size={16} />}</button></div><button className="button button-primary button-full" onClick={() => void copyOverlay()}>{copied ? <Check size={16} /> : <Copy size={15} />}{copied ? 'Copied' : 'Copy OBS URL'}</button><button className="text-button regenerate-link" onClick={() => void makeOverlay()} disabled={isCreatingOverlay}><RefreshCw size={12} /> Generate a fresh link</button></div> : <button className="button button-primary button-full" onClick={() => void makeOverlay()} disabled={isCreatingOverlay}>{isCreatingOverlay ? <RefreshCw className="spin" size={16} /> : <MonitorPlay size={16} />}{isCreatingOverlay ? 'Creating link…' : 'Create OBS overlay link'}</button>}
+            <div className="overlay-expiry"><CircleHelp size={14} /><span>Links expire after 4 hours. Neon is required for cross-context OBS sync.</span></div>
+            <a className="panel-text-link" href="https://obsproject.com/kb/browser-source" target="_blank" rel="noreferrer">OBS Browser Source guide <ExternalLink size={13} /></a>
+          </article>
+          <article className="panel status-panel">
+            <div className="panel-heading panel-heading-compact"><div><div className="panel-kicker">SYSTEM CHECK</div><h2>Session health</h2></div><Settings2 size={17} className="muted-icon" /></div>
+            <div className="health-row"><span className="health-icon"><Mic size={15} /></span><div><strong>Microphone meter</strong><small>{audio.isCapturing ? 'Connected' : 'Not active'}</small></div><span className={`health-state ${audio.isCapturing ? 'health-ok' : ''}`}>{audio.isCapturing ? 'READY' : 'IDLE'}</span></div>
+            <div className="health-row"><span className="health-icon"><Headphones size={15} /></span><div><strong>Speech recognition</strong><small>{speech.supported ? 'Browser API detected' : 'Check browser support'}</small></div><span className={`health-state ${speech.supported ? 'health-ok' : 'health-warn'}`}>{speech.supported ? 'READY' : 'CHECK'}</span></div>
+            <div className="health-row"><span className="health-icon"><ShieldAlert size={15} /></span><div><strong>Speaker verification</strong><small>No model/provider configured</small></div><span className="health-state health-warn">OFF</span></div>
+            <div className="health-row"><span className="health-icon"><MonitorPlay size={15} /></span><div><strong>OBS connection</strong><small>{sessionCredentials ? 'Overlay session created' : 'Not connected'}</small></div><span className={`health-state ${sessionCredentials ? 'health-ok' : ''}`}>{sessionCredentials ? 'READY' : 'IDLE'}</span></div>
+            <a className="panel-text-link" href="/overlay-editor">Customize subtitle appearance <ArrowDownToLine size={13} /></a>
+          </article>
+        </aside>
+      </div>
+      <div className="bottom-note"><Sparkles size={14} /><span>VoiceCaption is free and open source. Organizations can self-host their own instance instead of sharing this public deployment.</span></div>
+    </div>
+  );
+}
