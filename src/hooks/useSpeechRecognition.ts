@@ -3,22 +3,27 @@ import { estimateWordTimings } from '../lib/timing';
 import { browserSpeechAdapter } from '../features/recognition/browserSpeechAdapter';
 import type { SpeechStatus, SubtitleLine } from '../lib/types';
 
+type LocalModelStatus = 'checking' | SpeechRecognitionAvailability | 'unsupported';
 export type SpeechRecognitionController = {
   status: SpeechStatus;
   error: string | null;
   supported: boolean;
   line: SubtitleLine | null;
+  localModelStatus: LocalModelStatus;
+  prepareLocalModel: () => Promise<void>;
   start: () => void;
   stop: () => void;
 };
 
 type ResultBucket = { text: string; isFinal: boolean };
 
-async function isBraveBrowser(): Promise<boolean> {
-  try {
-    if (navigator.brave?.isBrave) return await navigator.brave.isBrave();
-  } catch { /* Use the presence of Brave's browser API as a fallback. */ }
-  return Boolean(navigator.brave);
+function setModelStatus(
+  status: LocalModelStatus,
+  state: { current: LocalModelStatus },
+  update: (value: LocalModelStatus) => void,
+) {
+  state.current = status;
+  update(status);
 }
 
 export function useSpeechRecognition(language: string): SpeechRecognitionController {
@@ -26,19 +31,73 @@ export function useSpeechRecognition(language: string): SpeechRecognitionControl
   const [error, setError] = useState<string | null>(null);
   const [line, setLine] = useState<SubtitleLine | null>(null);
   const [supported, setSupported] = useState(false);
+  const [localModelStatus, setLocalModelStatus] = useState<LocalModelStatus>('checking');
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const shouldRunRef = useRef(false);
   const resultsRef = useRef<Map<number, ResultBucket>>(new Map());
   const utteranceStartedRef = useRef<number>(0);
   const restartTimerRef = useRef<number | null>(null);
+  const localModelStatusRef = useRef<LocalModelStatus>('checking');
 
   useEffect(() => {
-    const available = browserSpeechAdapter.isSupported();
-    setSupported(available);
-    if (!available) setStatus('unsupported');
-  }, []);
+    const Constructor = browserSpeechAdapter.getConstructor();
+    setSupported(Boolean(Constructor));
+    if (!Constructor) {
+      setStatus('unsupported');
+      setModelStatus('unsupported', localModelStatusRef, setLocalModelStatus);
+      return;
+    }
+    if (!Constructor.available) {
+      setModelStatus('unsupported', localModelStatusRef, setLocalModelStatus);
+      return;
+    }
+    let cancelled = false;
+    setModelStatus('checking', localModelStatusRef, setLocalModelStatus);
+    void Constructor.available({ langs: [language], processLocally: true }).then((availability) => {
+      if (!cancelled) setModelStatus(availability, localModelStatusRef, setLocalModelStatus);
+    }).catch(() => {
+      if (!cancelled) setModelStatus('unsupported', localModelStatusRef, setLocalModelStatus);
+    });
+    return () => { cancelled = true; };
+  }, [language]);
 
-  const createRecognition = useCallback(async () => {
+  const prepareLocalModel = useCallback(async () => {
+    const Constructor = browserSpeechAdapter.getConstructor();
+    if (!Constructor?.available || !Constructor.install) {
+      setError('This browser does not support installing on-device speech language packs.');
+      return;
+    }
+    const options: SpeechRecognitionOptionsLike = { langs: [language], processLocally: true };
+    try {
+      const availability = await Constructor.available(options);
+      if (availability === 'available') {
+        setModelStatus('available', localModelStatusRef, setLocalModelStatus);
+        setError('The on-device speech model is ready. Click Start live session to begin.');
+        return;
+      }
+      if (availability === 'unavailable') {
+        setModelStatus('unavailable', localModelStatusRef, setLocalModelStatus);
+        setError(`This browser does not offer an on-device speech model for ${language}. Try Chrome or select another supported language.`);
+        return;
+      }
+      if (availability === 'downloading') {
+        setModelStatus('downloading', localModelStatusRef, setLocalModelStatus);
+        setError('The speech model is already downloading. Wait until the browser finishes, then start again.');
+        return;
+      }
+      setModelStatus('downloading', localModelStatusRef, setLocalModelStatus);
+      setError(`Downloading the on-device speech model for ${language}…`);
+      const installed = await Constructor.install(options);
+      if (!installed) throw new Error(`The browser could not install the speech model for ${language}. Check browser permissions and try again.`);
+      setModelStatus('available', localModelStatusRef, setLocalModelStatus);
+      setError('The on-device speech model is ready. Click Start live session to begin.');
+    } catch (cause) {
+      setModelStatus('downloadable', localModelStatusRef, setLocalModelStatus);
+      setError(cause instanceof Error ? cause.message : 'Could not install the on-device speech model.');
+    }
+  }, [language]);
+
+  const startRecognition = useCallback(() => {
     const Constructor = browserSpeechAdapter.getConstructor();
     if (!Constructor) {
       setSupported(false);
@@ -47,47 +106,13 @@ export function useSpeechRecognition(language: string): SpeechRecognitionControl
       setError('This browser does not provide the Web Speech Recognition API. Try a current Chromium-based browser.');
       return;
     }
-
-    let processLocally = false;
-    if (Constructor.available) {
-      const options: SpeechRecognitionOptionsLike = { langs: [language], processLocally: true };
-      try {
-        let availability = await Constructor.available(options);
-        if (!shouldRunRef.current) return;
-        if (availability === 'downloadable' && Constructor.install) {
-          setStatus('idle');
-          setError(`Preparing the on-device speech model for ${language}. Approve the browser download if prompted.`);
-          const installed = await Constructor.install(options);
-          if (!shouldRunRef.current) return;
-          if (!installed) throw new Error(`The browser could not install the on-device speech model for ${language}.`);
-          availability = await Constructor.available(options);
-        }
-        if (!shouldRunRef.current) return;
-        if (availability === 'available') {
-          processLocally = true;
-        } else if (availability === 'downloading') {
-          throw new Error('The on-device speech model is still downloading. Wait for the browser download to finish, then start again.');
-        } else if (availability === 'unavailable' && await isBraveBrowser()) {
-          throw new Error(language.toLowerCase().startsWith('en-')
-            ? 'Brave cannot access its on-device speech model. Check brave://components and make sure Brave On-Device Speech Models is installed.'
-            : 'Brave currently supports on-device speech recognition in English only. Select English (US) in VoiceCaption, or use a browser with Indonesian speech recognition support.');
-        }
-      } catch (cause) {
-        if (!shouldRunRef.current) return;
-        shouldRunRef.current = false;
-        setStatus('error');
-        setError(cause instanceof Error ? cause.message : 'Could not prepare the browser speech model.');
-        return;
-      }
-    }
-
     const recognition = new Constructor();
     setSupported(true);
     recognition.lang = language;
     recognition.continuous = true;
     recognition.interimResults = true;
     recognition.maxAlternatives = 1;
-    if (processLocally) recognition.processLocally = true;
+    if (localModelStatusRef.current === 'available') recognition.processLocally = true;
     resultsRef.current = new Map();
     utteranceStartedRef.current = 0;
 
@@ -110,12 +135,12 @@ export function useSpeechRecognition(language: string): SpeechRecognitionControl
         }
       }
       const ordered = [...resultsRef.current.entries()].sort(([a], [b]) => a - b).map(([, result]) => result);
-      const text = ordered.map((result) => result.text).filter(Boolean).join(' ').replace(/\s+/gu, ' ').trim();
-      if (!text) return;
+      const transcript = ordered.map((result) => result.text).filter(Boolean).join(' ').replace(/\s+/gu, ' ').trim();
+      if (!transcript) return;
       const isFinal = ordered.length > 0 && ordered.every((result) => result.isFinal);
       const startAt = utteranceStartedRef.current || now - 1200;
       setLine({
-        words: estimateWordTimings(text, startAt, now),
+        words: estimateWordTimings(transcript, startAt, now),
         startedAt: startAt,
         updatedAt: now,
         isFinal,
@@ -124,21 +149,24 @@ export function useSpeechRecognition(language: string): SpeechRecognitionControl
       if (isFinal) utteranceStartedRef.current = 0;
     };
     recognition.onerror = (event) => {
-      const brave = Boolean(navigator.brave);
+      const isBrave = Boolean(navigator.brave);
       const description: Record<string, string> = {
         'not-allowed': 'Microphone access for speech recognition was denied. Allow microphone access for this site, then try again.',
-        'service-not-allowed': 'This browser does not provide an available speech-recognition service for the selected language.',
+        'service-not-allowed': localModelStatusRef.current === 'unavailable'
+          ? `No on-device speech model is available for ${language} in this browser.`
+          : 'This browser does not provide an available speech-recognition service for the selected language.',
         'audio-capture': 'The browser could not capture audio for speech recognition. Check the selected microphone and system permissions.',
-        network: brave
+        network: isBrave
           ? (language.toLowerCase().startsWith('en-')
             ? 'Brave could not reach its on-device speech model. Check brave://components and confirm the model is installed.'
-            : 'Brave currently supports on-device speech recognition in English only. Select English (US) or use another browser for Indonesian.')
-          : 'The browser speech service could not complete recognition. This is separate from VoiceCaption and its OBS database; check browser connectivity, VPN/proxy settings, and speech-service availability.',
+            : 'Brave desktop supports on-device recognition in English only. Indonesian captions require a browser with Indonesian speech recognition support, such as Chrome.')
+          : (localModelStatusRef.current === 'downloadable'
+            ? `The browser speech service failed. You can install the on-device ${language} model below and retry.`
+            : 'The browser speech service failed before returning a transcript. Check the browser speech service and microphone permissions.'),
         'language-not-supported': `The browser does not support speech recognition for ${language}.`,
         'no-speech': 'No speech was detected. Keep speaking or check your microphone.',
       };
-      const message = description[event.error] ?? `Speech recognition error: ${event.error}`;
-      setError(message);
+      setError(description[event.error] ?? `Speech recognition error: ${event.error}`);
       if (['not-allowed', 'service-not-allowed', 'audio-capture', 'network', 'language-not-supported'].includes(event.error)) {
         shouldRunRef.current = false;
         if (restartTimerRef.current !== null) window.clearTimeout(restartTimerRef.current);
@@ -153,7 +181,7 @@ export function useSpeechRecognition(language: string): SpeechRecognitionControl
       }
       if (restartTimerRef.current !== null) window.clearTimeout(restartTimerRef.current);
       restartTimerRef.current = window.setTimeout(() => {
-        if (shouldRunRef.current) void createRecognition();
+        if (shouldRunRef.current) startRecognition();
       }, 450);
     };
     recognitionRef.current = recognition;
@@ -170,8 +198,9 @@ export function useSpeechRecognition(language: string): SpeechRecognitionControl
     if (shouldRunRef.current) return;
     shouldRunRef.current = true;
     setError(null);
-    void createRecognition();
-  }, [createRecognition]);
+    // Start synchronously inside the button click so the browser's user-activation requirement is preserved.
+    startRecognition();
+  }, [startRecognition]);
 
   const stop = useCallback(() => {
     shouldRunRef.current = false;
@@ -189,5 +218,5 @@ export function useSpeechRecognition(language: string): SpeechRecognitionControl
     recognitionRef.current?.abort();
   }, []);
 
-  return { status, error, supported, line, start, stop };
+  return { status, error, supported, line, localModelStatus, prepareLocalModel, start, stop };
 }
