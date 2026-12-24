@@ -575,3 +575,24 @@ input[type="range"], .toggle-row input { accent-color: var(--accent-strong); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Studio palette sync: match the electric-blue landing page */
+.app-frame { background: radial-gradient(ellipse at 75% 0%, rgba(22, 139, 255, .12), transparent 36%), var(--bg); }
+.nav-link.active, .mobile-nav-link.active { color: #d3eaff; background: rgba(22, 139, 255, .12); }
+.local-card { border-color: #1f4263; background: linear-gradient(130deg, rgba(22, 139, 255, .13), rgba(16, 26, 38, .16)); }
+.local-card-icon { color: #79baff; background: rgba(22, 139, 255, .16); }
+.local-card strong { color: #d6eaff; }
+.eyebrow, .panel-kicker { color: #79baff; }
+.text-button { color: #8fc8ff; }
+.text-button:hover, .panel-text-link:hover { color: #d3eaff; }
+.panel-text-link, .back-link { color: #8fc8ff; }
+.field select:focus, .field input:focus { border-color: #168bff; }
+.field output { color: #9dccff; }
+.segmented-control button.selected { color: #d3eaff; background: #142d46; box-shadow: inset 0 0 0 1px #285d8c; }
+.settings-section-icon { border-color: #244b72; background: #14283d; }
+.editor-canvas { background: linear-gradient(135deg, rgba(22, 139, 255, .14), transparent 42%), repeating-linear-gradient(45deg, #182326 0, #182326 12px, #141e21 12px, #141e21 24px); }
+.editor-safe-area { border-color: rgba(121, 186, 255, .28); }
+.canvas-hint { color: #79a9d4; }
+.preview-text-control input { border-color: #244b72; background: #101a26; }
+.preview-live-indicator { color: #79baff; }
+.preview-live-indicator i { background: #168bff; box-shadow: 0 0 0 4px rgba(22, 139, 255, .16); }
