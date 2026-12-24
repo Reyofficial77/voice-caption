@@ -27,7 +27,7 @@ A provider-backed streaming STT adapter can be added later for real word timesta
 
 ## Requirements
 
-- Node.js 22.12+ (Node.js 24 is recommended for deployment).
+- Node.js 24.x (the project pins this major version to keep Vercel builds consistent).
 - pnpm 12+.
 - A current browser with microphone access and Web Speech Recognition support for live transcription. Use HTTPS in production.
 - Optional: a Neon PostgreSQL database for OBS overlay links.

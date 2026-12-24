@@ -1,4 +1,4 @@
-import { neon } from '@neondatabase/serverless';
+import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 
@@ -84,7 +84,7 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { status: 204 });
     if (!['GET', 'POST', 'PATCH', 'DELETE'].includes(request.method)) return json({ error: 'Method not allowed.' }, 405);
 
-    let sql: ReturnType<typeof neon>;
+    let sql: NeonQueryFunction<false, false>;
     try {
       sql = getSql();
     } catch (cause) {

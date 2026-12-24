@@ -1,6 +1,6 @@
 # VoiceCaption implementation status
 
-This repository is the first deployable MVP foundation. It is deliberately not labelled a complete PRD v1.0 because some product requirements need a real recognition-provider integration and testing in the OBS runtime.
+This repository is the first deployable MVP foundation (v0.1.1 build-fix revision). It is deliberately not labelled a complete PRD v1.0 because some product requirements need a real recognition-provider integration and testing in the OBS runtime.
 
 | Phase | Status | Delivered |
 |---|---|---|
@@ -21,5 +21,5 @@ This repository is the first deployable MVP foundation. It is deliberately not l
 - The meter's amplitude threshold is not a full VAD implementation. Noise suppression has not been verified on the speech-recognition stream.
 - Speaker verification and a cloud STT provider adapter remain future work. No local model is downloaded or executed.
 - OBS overlay state is polled approximately every 900 ms. Validate the real browser source in OBS before publishing a public release.
-- A full dependency-backed typecheck, production build, Vitest run, Playwright run, and live Neon/Vercel test must be completed after installing dependencies in an environment with npm registry access. The current build workspace could not reach the npm registry, so these checks are not claimed as passed.
+- The Vercel TypeScript errors reported for the Neon client were addressed by typing the SQL client as `NeonQueryFunction<false, false>`, which keeps default row results as arrays of row objects. Re-run the production build on Vercel to verify the fix against the deployed dependency graph. A full Vitest run, Playwright run, and live Neon/Vercel test also remain release gates.
 - Configure platform-level rate limiting before a high-traffic public launch.

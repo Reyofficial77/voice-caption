@@ -1,0 +1,81 @@
+--- a/api/v1/session.ts
++++ b/api/v1/session.ts
+@@ -1,4 +1,4 @@
+-import { neon } from '@neondatabase/serverless';
++import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
+ import { createHash, randomBytes } from 'node:crypto';
+ import { z } from 'zod';
+ 
+@@ -84,7 +84,7 @@
+     if (request.method === 'OPTIONS') return new Response(null, { status: 204 });
+     if (!['GET', 'POST', 'PATCH', 'DELETE'].includes(request.method)) return json({ error: 'Method not allowed.' }, 405);
+ 
+-    let sql: ReturnType<typeof neon>;
++    let sql: NeonQueryFunction<false, false>;
+     try {
+       sql = getSql();
+     } catch (cause) {
+--- a/package.json
++++ b/package.json
+@@ -1,10 +1,10 @@
+ {
+   "name": "voicecaption",
+   "private": true,
+-  "version": "0.1.0",
++  "version": "0.1.1",
+   "type": "module",
+   "engines": {
+-    "node": ">=22.12.0"
++    "node": "24.x"
+   },
+   "packageManager": "pnpm@12.30.1",
+   "scripts": {
+@@ -17,7 +17,7 @@
+     "test:watch": "vitest",
+     "test:e2e": "playwright test",
+     "start:server": "tsx server/index.ts",
+-    "dev:vercel": "vercel dev"
++    "dev:vercel": "pnpm dlx vercel dev"
+   },
+   "dependencies": {
+     "@neondatabase/serverless": "^1.2.2",
+@@ -40,8 +40,10 @@
+     "jsdom": "^27.2.0",
+     "tailwindcss": "^4.3.5",
+     "typescript": "^5.9.3",
+-    "vercel": "^50.1.0",
+     "vite": "^8.4.5",
+     "vitest": "^4.0.15"
++  },
++  "allowScripts": {
++    "esbuild": true
+   }
+ }
+--- a/README.md
++++ b/README.md
+@@ -27,7 +27,7 @@
+ 
+ ## Requirements
+ 
+-- Node.js 22.12+ (Node.js 24 is recommended for deployment).
++- Node.js 24.x (the project pins this major version to keep Vercel builds consistent).
+ - pnpm 12+.
+ - A current browser with microphone access and Web Speech Recognition support for live transcription. Use HTTPS in production.
+ - Optional: a Neon PostgreSQL database for OBS overlay links.
+--- a/IMPLEMENTATION_STATUS.md
++++ b/IMPLEMENTATION_STATUS.md
+@@ -1,6 +1,6 @@
+ # VoiceCaption implementation status
+ 
+-This repository is the first deployable MVP foundation. It is deliberately not labelled a complete PRD v1.0 because some product requirements need a real recognition-provider integration and testing in the OBS runtime.
++This repository is the first deployable MVP foundation (v0.1.1 build-fix revision). It is deliberately not labelled a complete PRD v1.0 because some product requirements need a real recognition-provider integration and testing in the OBS runtime.
+ 
+ | Phase | Status | Delivered |
+ |---|---|---|
+@@ -21,5 +21,5 @@
+ - The meter's amplitude threshold is not a full VAD implementation. Noise suppression has not been verified on the speech-recognition stream.
+ - Speaker verification and a cloud STT provider adapter remain future work. No local model is downloaded or executed.
+ - OBS overlay state is polled approximately every 900 ms. Validate the real browser source in OBS before publishing a public release.
+-- A full dependency-backed typecheck, production build, Vitest run, Playwright run, and live Neon/Vercel test must be completed after installing dependencies in an environment with npm registry access. The current build workspace could not reach the npm registry, so these checks are not claimed as passed.
++- The Vercel TypeScript errors reported for the Neon client were addressed by typing the SQL client as `NeonQueryFunction<false, false>`, which keeps default row results as arrays of row objects. Re-run the production build on Vercel to verify the fix against the deployed dependency graph. A full Vitest run, Playwright run, and live Neon/Vercel test also remain release gates.
+ - Configure platform-level rate limiting before a high-traffic public launch.
