@@ -6,6 +6,25 @@ import { DEFAULT_SETTINGS, type OverlaySnapshot, type SubtitleSettings } from '.
 
 export function OverlayPage() {
   const { token = '' } = useParams();
+
+  useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+    const appRoot = document.getElementById('root');
+    const previous = {
+      html: html.style.background,
+      body: body.style.background,
+      appRoot: appRoot?.style.background ?? '',
+    };
+    html.style.background = 'transparent';
+    body.style.background = 'transparent';
+    if (appRoot) appRoot.style.background = 'transparent';
+    return () => {
+      html.style.background = previous.html;
+      body.style.background = previous.body;
+      if (appRoot) appRoot.style.background = previous.appRoot;
+    };
+  }, []);
   const [settings, setSettings] = useState<SubtitleSettings>(DEFAULT_SETTINGS);
   const [snapshot, setSnapshot] = useState<OverlaySnapshot>({ line: null, active: false, updatedAt: 0 });
   const [error, setError] = useState(false);
@@ -41,7 +60,7 @@ export function OverlayPage() {
   const showDebug = new URLSearchParams(window.location.search).get('debug') === '1';
   return (
     <main className="obs-overlay-page">
-      <SubtitleDisplay line={snapshot.active ? snapshot.line : null} settings={settings} transparent />
+      <SubtitleDisplay line={snapshot.active ? snapshot.line : null} settings={settings} transparent forceVisible={snapshot.active} />
       {showDebug && error && <div className="overlay-debug">Overlay session unavailable. Check the URL or whether the session was stopped.</div>}
     </main>
   );
