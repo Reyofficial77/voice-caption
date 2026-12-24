@@ -596,3 +596,40 @@ input[type="range"], .toggle-row input { accent-color: var(--accent-strong); }
 .preview-text-control input { border-color: #244b72; background: #101a26; }
 .preview-live-indicator { color: #79baff; }
 .preview-live-indicator i { background: #168bff; box-shadow: 0 0 0 4px rgba(22, 139, 255, .16); }
+
+/* Enforce the landing-page palette inside the studio shell */
+.app-frame {
+  --accent: #168bff !important;
+  --accent-strong: #0075e8 !important;
+  --accent-dim: rgba(22, 139, 255, .14) !important;
+  background: radial-gradient(ellipse at 78% 0%, rgba(22, 139, 255, .15), transparent 36%), #0b1012;
+}
+.app-frame .button-primary {
+  color: #06172a !important;
+  background: #168bff !important;
+  border-color: #55b2ff !important;
+}
+.app-frame .button-primary:hover:not(:disabled) { background: #43a5ff !important; }
+.app-frame .brand-mark { background: #168bff !important; }
+.app-frame .brand-period, .app-frame .heading-period { color: #168bff !important; }
+.app-frame .nav-link.active, .app-frame .mobile-nav-link.active {
+  color: #d3eaff !important;
+  background: rgba(22, 139, 255, .14) !important;
+  box-shadow: inset 2px 0 0 #168bff;
+}
+.app-frame .panel {
+  border-color: #243c56;
+  background: linear-gradient(155deg, rgba(18, 29, 43, .98), rgba(12, 19, 29, .98));
+}
+.app-frame .panel-kicker, .app-frame .eyebrow { color: #79baff !important; }
+.app-frame .audio-meter-fill { background: linear-gradient(90deg, #0877e8, #59bdff) !important; }
+.app-frame .segmented-control button.selected {
+  color: #d3eaff !important;
+  background: #142d46 !important;
+  box-shadow: inset 0 0 0 1px #285d8c !important;
+}
+.app-frame .local-card {
+  border-color: #244767;
+  background: linear-gradient(130deg, rgba(22, 139, 255, .14), rgba(16, 26, 38, .18));
+}
+.app-frame .local-card-icon { color: #79baff; background: rgba(22, 139, 255, .16); }
