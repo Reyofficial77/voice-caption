@@ -79,7 +79,7 @@ export function StudioPage() {
     setRunning(false);
     setPaused(false);
     if (sessionCredentials) {
-      try { await stopOverlaySession(sessionCredentials); } catch { /* An expired overlay session can be ignored. */ }
+      try { await stopOverlaySession(sessionCredentials); } catch { /* A previously stopped overlay session can be ignored. */ }
     }
     setSessionCredentials(null);
     setOverlayUrl('');
@@ -100,7 +100,7 @@ export function StudioPage() {
       try { sessionStorage.setItem(CREDENTIALS_KEY, JSON.stringify(credentials)); }
       catch { savedForThisTab = false; }
       await updateOverlaySession(credentials, settings, latestSnapshot);
-      setNotice({ type: 'success', text: savedForThisTab ? 'OBS overlay link created. It expires automatically after four hours.' : 'OBS overlay link created. Keep this tab open because browser storage is unavailable.' });
+      setNotice({ type: 'success', text: savedForThisTab ? 'OBS overlay link created. It stays active until you stop or replace it.' : 'OBS overlay link created. Keep this tab open because browser storage is unavailable.' });
     } catch (cause) {
       setNotice({ type: 'error', text: cause instanceof Error ? cause.message : 'Could not create the OBS overlay. Check Neon setup.' });
     } finally {
@@ -193,7 +193,7 @@ export function StudioPage() {
             <div className="panel-kicker">03 / STREAM OUTPUT</div><h2>OBS overlay</h2><p className="panel-copy">Add a clean, transparent caption layer to your stream.</p>
             <div className="overlay-mini-preview"><div className="mini-checker" /><div className="mini-caption">Your voice <strong>matters.</strong></div><span className="mini-label">TRANSPARENT PREVIEW</span></div>
             {overlayUrl ? <div className="overlay-url-block"><span>YOUR OVERLAY URL</span><div className="url-row"><input readOnly value={overlayUrl} aria-label="OBS overlay URL" /><button className="icon-button copy-button" onClick={() => void copyOverlay()} aria-label="Copy overlay URL">{copied ? <Check size={16} /> : <Copy size={16} />}</button></div><button className="button button-primary button-full" onClick={() => void copyOverlay()}>{copied ? <Check size={16} /> : <Copy size={15} />}{copied ? 'Copied' : 'Copy OBS URL'}</button><button className="text-button regenerate-link" onClick={() => void makeOverlay()} disabled={isCreatingOverlay}><RefreshCw size={12} /> Generate a fresh link</button></div> : <button className="button button-primary button-full" onClick={() => void makeOverlay()} disabled={isCreatingOverlay}>{isCreatingOverlay ? <RefreshCw className="spin" size={16} /> : <MonitorPlay size={16} />}{isCreatingOverlay ? 'Creating link…' : 'Create OBS overlay link'}</button>}
-            <div className="overlay-expiry"><CircleHelp size={14} /><span>Links expire after 4 hours. Neon is required for cross-context OBS sync.</span></div>
+            <div className="overlay-expiry"><CircleHelp size={14} /><span>Links stay active until stopped or replaced. Neon is required for cross-context OBS sync.</span></div>
             <a className="panel-text-link" href="https://obsproject.com/kb/browser-source" target="_blank" rel="noreferrer">OBS Browser Source guide <ExternalLink size={13} /></a>
           </article>
           <article className="panel status-panel">
