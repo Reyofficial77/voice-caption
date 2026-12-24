@@ -633,3 +633,33 @@ input[type="range"], .toggle-row input { accent-color: var(--accent-strong); }
   background: linear-gradient(130deg, rgba(22, 139, 255, .14), rgba(16, 26, 38, .18));
 }
 .app-frame .local-card-icon { color: #79baff; background: rgba(22, 139, 255, .16); }
+
+/* Match Studio form controls to the electric-blue surface palette */
+.app-frame .field select,
+.app-frame .field input[type="text"],
+.app-frame .preview-text-control input,
+.app-frame .url-row input {
+  color: #e1efff !important;
+  background: #101a26 !important;
+  border: 1px solid #244767 !important;
+}
+.app-frame .field select:hover,
+.app-frame .field input[type="text"]:hover,
+.app-frame .preview-text-control input:hover,
+.app-frame .url-row input:hover { border-color: #356d9f !important; }
+.app-frame .field select:focus,
+.app-frame .field input[type="text"]:focus,
+.app-frame .preview-text-control input:focus {
+  border-color: #168bff !important;
+  outline: 0 !important;
+  box-shadow: 0 0 0 3px rgba(22, 139, 255, .16) !important;
+}
+.app-frame .field select option { color: #e1efff; background: #101a26; }
+.app-frame .segmented-control,
+.app-frame .color-field > div {
+  background: #101a26;
+  border-color: #244767;
+}
+.app-frame input[type="range"],
+.app-frame .toggle-row input { accent-color: #168bff !important; }
+.app-frame .audio-meter { background: #1d3147; }
