@@ -1,6 +1,8 @@
 export {};
 
 declare global {
+  type SpeechRecognitionAvailability = 'available' | 'downloadable' | 'downloading' | 'unavailable';
+  type SpeechRecognitionOptionsLike = { langs: string[]; processLocally?: boolean };
   interface SpeechRecognitionAlternativeLike {
     transcript: string;
     confidence: number;
@@ -21,6 +23,7 @@ declare global {
     continuous: boolean;
     interimResults: boolean;
     maxAlternatives: number;
+    processLocally?: boolean;
     onstart: ((this: SpeechRecognitionLike, event: Event) => void) | null;
     onend: ((this: SpeechRecognitionLike, event: Event) => void) | null;
     onerror: ((this: SpeechRecognitionLike, event: SpeechRecognitionErrorEventLike) => void) | null;
@@ -33,9 +36,14 @@ declare global {
   }
   interface SpeechRecognitionConstructorLike {
     new (): SpeechRecognitionLike;
+    available?: (options: SpeechRecognitionOptionsLike) => Promise<SpeechRecognitionAvailability>;
+    install?: (options: SpeechRecognitionOptionsLike) => Promise<boolean>;
   }
   interface Window {
     SpeechRecognition?: SpeechRecognitionConstructorLike;
     webkitSpeechRecognition?: SpeechRecognitionConstructorLike;
+  }
+  interface Navigator {
+    brave?: { isBrave?: () => Promise<boolean> };
   }
 }
