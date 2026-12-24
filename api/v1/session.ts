@@ -75,6 +75,41 @@ function getSql() {
   return neon(connectionString);
 }
 
+
+class SchemaSetupError extends Error {}
+
+let schemaReady: Promise<void> | null = null;
+
+async function ensureSchema(sql: NeonQueryFunction<false, false>): Promise<void> {
+  if (!schemaReady) {
+    schemaReady = (async () => {
+      await sql`
+        CREATE TABLE IF NOT EXISTS overlay_sessions (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          token_hash TEXT NOT NULL UNIQUE,
+          write_token_hash TEXT NOT NULL UNIQUE,
+          settings JSONB NOT NULL,
+          snapshot JSONB NOT NULL DEFAULT '{"line":null,"active":false,"updatedAt":0}'::jsonb,
+          status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'stopped')),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+          expires_at TIMESTAMPTZ
+        )
+      `;
+      await sql`ALTER TABLE overlay_sessions ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ`;
+      await sql`ALTER TABLE overlay_sessions ALTER COLUMN expires_at DROP NOT NULL`;
+      await sql`ALTER TABLE overlay_sessions ALTER COLUMN expires_at DROP DEFAULT`;
+      await sql`UPDATE overlay_sessions SET expires_at = NULL WHERE status = 'active' AND expires_at IS NOT NULL`;
+      await sql`CREATE INDEX IF NOT EXISTS overlay_sessions_expires_at_idx ON overlay_sessions (expires_at)`;
+      await sql`CREATE INDEX IF NOT EXISTS overlay_sessions_status_expiry_idx ON overlay_sessions (status, expires_at)`;
+    })().catch(() => {
+      schemaReady = null;
+      throw new SchemaSetupError('Overlay storage could not be initialized. Check that DATABASE_URL points to the intended Neon database and its role can create and alter tables.');
+    });
+  }
+  await schemaReady;
+}
+
 export default {
   async fetch(request: Request): Promise<Response> {
     const origin = request.headers.get('origin');
@@ -96,6 +131,7 @@ export default {
     }
 
     try {
+      await ensureSchema(sql);
       if (request.method === 'POST') {
         const body = createSchema.safeParse(await readJson(request));
         if (!body.success) return json({ error: 'Invalid overlay settings.', details: body.error.issues.map((issue) => issue.message) }, 400);
@@ -165,8 +201,9 @@ export default {
     } catch (cause) {
       const detail = cause instanceof Error ? cause.message.toLowerCase() : '';
       if (cause instanceof RequestError) return json({ error: cause.message }, 400);
+      if (cause instanceof SchemaSetupError) return json({ error: cause.message }, 503);
       if (detail.includes('relation') || detail.includes('does not exist')) {
-        return json({ error: 'The VoiceCaption database schema is missing. Run scripts/schema.sql in your Neon SQL Editor.' }, 500);
+        return json({ error: 'Overlay storage is unavailable after initialization. Check the Neon database schema and permissions.' }, 500);
       }
       return json({ error: 'The overlay service is temporarily unavailable. Check the server logs and database connection.' }, 500);
     }
