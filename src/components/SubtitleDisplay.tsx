@@ -127,6 +127,7 @@ export function SubtitleDisplay({ line, settings, forceVisible, transparent = fa
   }, [rendered, motion, motionRun, settings.entranceAnimation, settings.exitAnimation, settings.animationDurationMs, settings.animationEasing]);
 
   const currentWord = displayLine ? activeWordIndex(displayLine.words, now) : -1;
+  const messageTime = displayLine ? new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(displayLine.startedAt)) : '';
   const fontStyle = {
     fontFamily: settings.fontFamily,
     fontSize: 'clamp(20px, var(--subtitle-responsive-size), var(--subtitle-base-size))',
@@ -158,6 +159,7 @@ export function SubtitleDisplay({ line, settings, forceVisible, transparent = fa
             </span>
           ))}
         </div>
+        {displayLine && <time className="subtitle-timestamp" dateTime={new Date(displayLine.startedAt).toISOString()}>{messageTime}</time>}
       </div>
     </div>
   );
