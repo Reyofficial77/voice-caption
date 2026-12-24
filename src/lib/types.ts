@@ -71,10 +71,10 @@ export const DEFAULT_SETTINGS: SubtitleSettings = {
   widthPercent: 82,
   maxLines: 2,
   backgroundOpacity: 0,
-  disappearanceDelayMs: 1200,
+  disappearanceDelayMs: 2000,
   entranceAnimation: 'fade-up',
   exitAnimation: 'fade',
   animationEasing: 'ease-out-in',
-  animationDurationMs: 420,
+  animationDurationMs: 500,
   recognitionLanguage: 'id-ID',
 };
