@@ -41,7 +41,6 @@ export type SessionCredentials = {
   sessionId: string;
   writeToken: string;
   overlayToken: string;
-  expiresAt: string;
 };
 
 export const LANGUAGES: LanguageOption[] = [
