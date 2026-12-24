@@ -10,22 +10,47 @@ import { LANGUAGES, type OverlaySnapshot, type SessionCredentials } from '../lib
 
 const CREDENTIALS_KEY = 'voicecaption.overlay.credentials.v1';
 
+function readSavedCredentials(): SessionCredentials | null {
+  try {
+    const raw = localStorage.getItem(CREDENTIALS_KEY) ?? sessionStorage.getItem(CREDENTIALS_KEY);
+    if (!raw) return null;
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== 'object') return null;
+    const credentials = value as Partial<SessionCredentials>;
+    if (typeof credentials.sessionId !== 'string' || typeof credentials.writeToken !== 'string' || typeof credentials.overlayToken !== 'string') return null;
+    try { localStorage.setItem(CREDENTIALS_KEY, JSON.stringify(credentials)); } catch { /* Keep the sessionStorage copy when persistent storage is blocked. */ }
+    return credentials as SessionCredentials;
+  } catch { return null; }
+}
+
+function saveCredentials(credentials: SessionCredentials): boolean {
+  try {
+    localStorage.setItem(CREDENTIALS_KEY, JSON.stringify(credentials));
+    try { sessionStorage.removeItem(CREDENTIALS_KEY); } catch { /* Ignore migration cleanup failures. */ }
+    return true;
+  } catch {
+    try { sessionStorage.setItem(CREDENTIALS_KEY, JSON.stringify(credentials)); } catch { return false; }
+    return false;
+  }
+}
+
+function removeSavedCredentials(): void {
+  try { localStorage.removeItem(CREDENTIALS_KEY); } catch { /* Storage may be unavailable. */ }
+  try { sessionStorage.removeItem(CREDENTIALS_KEY); } catch { /* Storage may be unavailable. */ }
+}
+
+function createOverlayUrl(credentials: SessionCredentials): string {
+  return `${window.location.origin}/overlay/${credentials.overlayToken}`;
+}
+
 export function StudioPage() {
   const { settings, updateSettings } = useSettings();
   const [running, setRunning] = useState(false);
   const [paused, setPaused] = useState(false);
-  const [sessionCredentials, setSessionCredentials] = useState<SessionCredentials | null>(() => {
-    try {
-      const raw = sessionStorage.getItem(CREDENTIALS_KEY);
-      return raw ? (JSON.parse(raw) as SessionCredentials) : null;
-    } catch { return null; }
-  });
+  const [sessionCredentials, setSessionCredentials] = useState<SessionCredentials | null>(() => readSavedCredentials());
   const [overlayUrl, setOverlayUrl] = useState<string>(() => {
-    try {
-      const raw = sessionStorage.getItem(CREDENTIALS_KEY);
-      const saved = raw ? (JSON.parse(raw) as SessionCredentials) : null;
-      return saved?.overlayToken ? `${window.location.origin}/overlay/${saved.overlayToken}` : '';
-    } catch { return ''; }
+    const saved = readSavedCredentials();
+    return saved ? createOverlayUrl(saved) : '';
   });
   const [notice, setNotice] = useState<{ type: 'error' | 'success' | 'info'; text: string } | null>(null);
   const [isCreatingOverlay, setIsCreatingOverlay] = useState(false);
@@ -84,7 +109,7 @@ export function StudioPage() {
     }
     setSessionCredentials(null);
     setOverlayUrl('');
-    try { sessionStorage.removeItem(CREDENTIALS_KEY); } catch { /* Storage may be disabled in private browsing. */ }
+    removeSavedCredentials();
     setNotice({ type: 'info', text: 'Session ended. Your microphone has been released.' });
   };
 
@@ -95,13 +120,11 @@ export function StudioPage() {
       if (sessionCredentials) await stopOverlaySession(sessionCredentials).catch(() => undefined);
       const credentials = await createOverlaySession(settings);
       setSessionCredentials(credentials);
-      const url = `${window.location.origin}/overlay/${credentials.overlayToken}`;
+      const url = createOverlayUrl(credentials);
       setOverlayUrl(url);
-      let savedForThisTab = true;
-      try { sessionStorage.setItem(CREDENTIALS_KEY, JSON.stringify(credentials)); }
-      catch { savedForThisTab = false; }
+      const savedPersistently = saveCredentials(credentials);
       await updateOverlaySession(credentials, settings, latestSnapshot);
-      setNotice({ type: 'success', text: savedForThisTab ? 'OBS overlay link created. It stays active until you stop or replace it.' : 'OBS overlay link created. Keep this tab open because browser storage is unavailable.' });
+      setNotice({ type: 'success', text: savedPersistently ? 'OBS overlay link created and saved on this browser. It stays active until you stop or replace it.' : 'OBS overlay link created, but persistent browser storage is blocked. Keep this tab open and copy the URL.' });
     } catch (cause) {
       setNotice({ type: 'error', text: cause instanceof Error ? cause.message : 'Could not create the OBS overlay. Check Neon setup.' });
     } finally {
