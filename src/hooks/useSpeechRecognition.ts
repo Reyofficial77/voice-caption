@@ -181,12 +181,12 @@ export function useSpeechRecognition(language: string, deviceId = ''): SpeechRec
         'language-not-supported': `The browser does not support speech recognition for ${language}.`,
         'no-speech': 'No speech was detected. Keep speaking or check your microphone.',
       };
-      if (['service-not-allowed', 'network', 'language-not-supported'].includes(event.error)) {
+      if (['service-not-allowed', 'network', 'language-not-supported', 'audio-capture'].includes(event.error)) {
         beginDeepgram();
         return;
       }
       setError(description[event.error] ?? `Speech recognition error: ${event.error}`);
-      if (['not-allowed', 'audio-capture'].includes(event.error)) {
+      if (event.error === 'not-allowed') {
         shouldRunRef.current = false;
         if (restartTimerRef.current !== null) window.clearTimeout(restartTimerRef.current);
         restartTimerRef.current = null;
