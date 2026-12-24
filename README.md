@@ -23,7 +23,7 @@ This is VoiceCaption v0.1.4: an honest browser-recognition MVP, not a claim that
 4. **Microphone selection limitation:** The selected microphone is used for the VoiceCaption audio meter. The browser's built-in speech service manages its own input stream, so the selected device and the meter's audio constraints are not guaranteed to be used by speech recognition.
 5. **Speaker verification is not implemented:** The UI reports it as unavailable. The input meter uses a simple amplitude threshold; it is not full VAD or speaker identity verification.
 6. **OBS sync uses polling:** The separate OBS browser context polls the session endpoint approximately every 900 ms. This is not a persistent WebSocket and does not promise sub-200 ms propagation.
-7. **Neon is optional for the studio:** The landing page, settings, microphone meter, browser recognition, and local preview work without Neon. A separate OBS overlay URL requires `DATABASE_URL` and the SQL schema below.
+7. **Neon is optional for the studio:** The landing page, settings, microphone meter, browser recognition, and local preview work without Neon. A separate OBS overlay URL requires `DATABASE_URL`; the API creates and migrates its table automatically on first use.
 
 A provider-backed streaming STT adapter can be added later for real word timestamps, selected-microphone audio routing, and speaker services. This repository intentionally does not include a fake cloud provider or a paid service that is silently enabled.
 
@@ -56,13 +56,13 @@ To test the Vercel Function at `/api/v1/session` locally as well, run Vercel CLI
 pnpm dev:vercel
 ```
 
-Open the local URL printed by Vercel CLI. The local-only studio can run without a database. Creating a shareable OBS overlay URL requires a valid `DATABASE_URL` and the SQL schema.
+Open the local URL printed by Vercel CLI. The local-only studio can run without a database. Creating a shareable OBS overlay URL requires a valid `DATABASE_URL`; the API initializes the table automatically.
 
 ## Neon setup (optional, required for OBS overlay links)
 
 1. Create a Neon PostgreSQL project.
 2. Copy its pooled or direct connection string.
-3. In the Neon SQL Editor, run [`scripts/schema.sql`](scripts/schema.sql).
+3. The API automatically creates and migrates the `overlay_sessions` table when an OBS link is first created. [`scripts/schema.sql`](scripts/schema.sql) is available as a manual fallback.
 4. For local Vercel development, put the connection string in `.env.local`:
 
 ```env
@@ -83,7 +83,7 @@ The database stores only a random session ID, hashes of the read/write tokens, o
 6. Output directory: `dist`.
 7. Use Node.js 26.x in Project Settings → Build and Deployment → Node.js Version. The `engines.node` setting in `package.json` also pins Vercel builds and Functions to 26.x.
 8. If you want users to create OBS overlay links, connect Neon and add `DATABASE_URL` under Project Settings → Environment Variables for Production, Preview, and Development as needed.
-9. Run `scripts/schema.sql` against that Neon database once.
+9. No manual schema step is needed; the API initializes the table on first use.
 10. Deploy. Test `/`, `/studio`, `/overlay-editor`, and a real `/overlay/:token` URL in a Preview Deployment before sharing it.
 
 The `vercel.json` file includes the SPA rewrite needed for direct navigation to React Router paths. The API function remains at `/api/v1/session`.
