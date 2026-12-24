@@ -121,11 +121,11 @@ export default {
         const rows = await sql`
           SELECT settings, snapshot, status
           FROM overlay_sessions
-          WHERE token_hash = ${hashToken(token)} AND expires_at > NOW()
+          WHERE token_hash = ${hashToken(token)} AND (expires_at IS NULL OR expires_at > NOW())
           LIMIT 1
         `;
         const session = rows[0] as { settings: Settings; snapshot: Snapshot; status: 'active' | 'stopped' } | undefined;
-        if (!session) return json({ error: 'This overlay link is invalid or has expired.' }, 404);
+        if (!session) return json({ error: 'This overlay link is invalid or has been stopped.' }, 404);
         return json(session);
       }
 
@@ -141,10 +141,10 @@ export default {
           WHERE id = ${sessionId}::uuid
             AND write_token_hash = ${hashToken(writeToken)}
             AND status = 'active'
-            AND expires_at > NOW()
+            AND (expires_at IS NULL OR expires_at > NOW())
           RETURNING id
         `;
-        if (!rows.length) return json({ error: 'Session not found, expired, or write access is invalid.' }, 404);
+        if (!rows.length) return json({ error: 'Session not found, stopped, or write access is invalid.' }, 404);
         return json({ ok: true });
       }
 
