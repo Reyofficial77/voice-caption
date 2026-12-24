@@ -8,7 +8,14 @@ export function loadSettings(): SubtitleSettings {
     if (!raw) return DEFAULT_SETTINGS;
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return DEFAULT_SETTINGS;
-    return { ...DEFAULT_SETTINGS, ...(parsed as Partial<SubtitleSettings>) };
+    const saved = parsed as Partial<SubtitleSettings>;
+    return {
+      ...DEFAULT_SETTINGS,
+      ...saved,
+      // Migrate the previous defaults so existing installs receive the new caption timing.
+      disappearanceDelayMs: saved.disappearanceDelayMs === 1200 ? 2000 : saved.disappearanceDelayMs ?? DEFAULT_SETTINGS.disappearanceDelayMs,
+      animationDurationMs: saved.animationDurationMs === 420 ? 500 : saved.animationDurationMs ?? DEFAULT_SETTINGS.animationDurationMs,
+    };
   } catch {
     return DEFAULT_SETTINGS;
   }
