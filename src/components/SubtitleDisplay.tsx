@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { getSubtitleEasing, getSubtitleKeyframes } from '../lib/animations';
 import { activeWordIndex, isLineVisible } from '../lib/timing';
 import type { SubtitleLine, SubtitleSettings } from '../lib/types';
 
@@ -14,8 +15,12 @@ type MotionState = 'none' | 'enter' | 'exit';
 
 export function SubtitleDisplay({ line, settings, forceVisible, transparent = false, replayKey = 0 }: Props) {
   const [now, setNow] = useState(Date.now());
+  const [displayLine, setDisplayLine] = useState<SubtitleLine | null>(null);
   const [rendered, setRendered] = useState(false);
   const [motion, setMotion] = useState<MotionState>('none');
+  const [motionRun, setMotionRun] = useState(0);
+  const shellRef = useRef<HTMLDivElement>(null);
+  const animationRef = useRef<Animation | null>(null);
   const previousVisible = useRef(false);
   const previousStartedAt = useRef<number | null>(null);
   const previousReplayKey = useRef(replayKey);
@@ -28,7 +33,10 @@ export function SubtitleDisplay({ line, settings, forceVisible, transparent = fa
   const visible = forceVisible ?? isLineVisible(line, now, settings.disappearanceDelayMs);
 
   useEffect(() => {
-    let timer: number | undefined;
+    if (visible && line) setDisplayLine(line);
+  }, [visible, line]);
+
+  useEffect(() => {
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     const duration = reducedMotion ? 0 : settings.animationDurationMs;
 
@@ -40,10 +48,9 @@ export function SubtitleDisplay({ line, settings, forceVisible, transparent = fa
       previousVisible.current = true;
       previousStartedAt.current = startedAt;
       previousReplayKey.current = replayKey;
-
       if (shouldEnter && settings.entranceAnimation !== 'none' && duration > 0) {
         setMotion('enter');
-        timer = window.setTimeout(() => setMotion('none'), duration + 40);
+        setMotionRun((value) => value + 1);
       } else {
         setMotion('none');
       }
@@ -51,28 +58,78 @@ export function SubtitleDisplay({ line, settings, forceVisible, transparent = fa
       previousVisible.current = false;
       if (settings.exitAnimation !== 'none' && duration > 0) {
         setMotion('exit');
-        timer = window.setTimeout(() => {
-          setRendered(false);
-          setMotion('none');
-        }, duration + 40);
+        setMotionRun((value) => value + 1);
       } else {
-        setRendered(false);
         setMotion('none');
+        setRendered(false);
+        setDisplayLine(null);
       }
     } else {
-      setRendered(false);
       setMotion('none');
+      setRendered(false);
+      setDisplayLine(null);
     }
-
-    return () => {
-      if (timer !== undefined) window.clearTimeout(timer);
-    };
   }, [visible, line?.startedAt, replayKey, settings.entranceAnimation, settings.exitAnimation, settings.animationDurationMs]);
 
-  const currentWord = line ? activeWordIndex(line.words, now) : -1;
+  useEffect(() => {
+    const element = shellRef.current;
+    if (!element || !rendered || motion === 'none') {
+      animationRef.current?.cancel();
+      animationRef.current = null;
+      return;
+    }
+
+    const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const duration = reducedMotion ? 0 : settings.animationDurationMs;
+    const animationType = motion === 'enter' ? settings.entranceAnimation : settings.exitAnimation;
+    if (reducedMotion || duration <= 0 || animationType === 'none') {
+      setMotion('none');
+      if (motion === 'exit') {
+        setRendered(false);
+        setDisplayLine(null);
+      }
+      return;
+    }
+
+    if (typeof element.animate !== 'function') {
+      const fallback = window.setTimeout(() => {
+        setMotion('none');
+        if (motion === 'exit') {
+          setRendered(false);
+          setDisplayLine(null);
+        }
+      }, duration);
+      return () => window.clearTimeout(fallback);
+    }
+
+    const animation = element.animate(getSubtitleKeyframes(animationType, motion), {
+      duration,
+      easing: getSubtitleEasing(settings.animationEasing),
+      fill: 'both',
+      iterations: 1,
+    });
+    animationRef.current = animation;
+    animation.onfinish = () => {
+      if (animationRef.current !== animation) return;
+      animationRef.current = null;
+      setMotion('none');
+      if (motion === 'exit') {
+        setRendered(false);
+        setDisplayLine(null);
+      }
+    };
+
+    return () => {
+      animation.onfinish = null;
+      animation.cancel();
+      if (animationRef.current === animation) animationRef.current = null;
+    };
+  }, [rendered, motion, motionRun, settings.entranceAnimation, settings.exitAnimation, settings.animationDurationMs, settings.animationEasing]);
+
+  const currentWord = displayLine ? activeWordIndex(displayLine.words, now) : -1;
   const fontStyle = {
     fontFamily: settings.fontFamily,
-    fontSize: 'clamp(18px, var(--subtitle-responsive-size), var(--subtitle-base-size))',
+    fontSize: 'clamp(20px, var(--subtitle-responsive-size), var(--subtitle-base-size))',
     fontWeight: settings.fontWeight,
     color: settings.textColor,
     textAlign: settings.alignment,
@@ -87,25 +144,17 @@ export function SubtitleDisplay({ line, settings, forceVisible, transparent = fa
     textShadow: settings.shadow ? `0 2px 12px rgba(0,0,0,.9), 0 1px 3px ${settings.outlineColor}` : 'none',
   };
   const motionStyle = {
-    '--motion-duration': `${settings.animationDurationMs}ms`,
     '--subtitle-base-size': `${settings.fontSize}px`,
     '--subtitle-responsive-size': `${(settings.fontSize * 100) / 1920}cqw`,
-  } as CSSProperties & { '--motion-duration': string; '--subtitle-base-size': string; '--subtitle-responsive-size': string };
-  const animation = motion === 'enter' ? settings.entranceAnimation : settings.exitAnimation;
+  } as CSSProperties & { '--subtitle-base-size': string; '--subtitle-responsive-size': string };
 
   return (
     <div className={`subtitle-stage subtitle-${settings.verticalPosition} ${transparent ? 'subtitle-stage-transparent' : ''}`}>
-      <div
-        className="subtitle-shell"
-        data-motion={motion}
-        data-animation={animation}
-        data-easing={settings.animationEasing}
-        style={{ ...motionStyle, visibility: rendered ? 'visible' : 'hidden' }}
-      >
+      <div ref={shellRef} className="subtitle-shell" style={{ ...motionStyle, visibility: rendered ? 'visible' : 'hidden' }}>
         <div className="subtitle-copy" style={fontStyle} aria-live="polite">
-          {line?.words.map((word, index) => (
+          {displayLine?.words.map((word, index) => (
             <span key={`${word.text}-${index}`} className={index === currentWord ? 'subtitle-word active' : 'subtitle-word'} style={{ color: index === currentWord ? settings.highlightColor : settings.textColor }}>
-              {word.text}{index < (line?.words.length ?? 0) - 1 ? ' ' : ''}
+              {word.text}{index < (displayLine?.words.length ?? 0) - 1 ? ' ' : ''}
             </span>
           ))}
         </div>

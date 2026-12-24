@@ -1,6 +1,6 @@
 # VoiceCaption
 
-Free, open-source live captions for individual streamers and creators. VoiceCaption turns browser speech-recognition results into a karaoke-style subtitle preview and an OBS Browser Source overlay. It does not require accounts or local AI model downloads.
+Free, open-source live captions for individual streamers and creators. VoiceCaption turns browser speech-recognition results into a live subtitle preview and an OBS Browser Source overlay. It does not require accounts or local AI model downloads.
 
 ## Product scope
 
@@ -8,18 +8,18 @@ Free, open-source live captions for individual streamers and creators. VoiceCapt
 - Organizations that need a managed deployment should fork this repository and deploy their own instance on infrastructure they control.
 - React + Vite + TypeScript + Tailwind CSS.
 - Browser-native Web Speech API is the zero-setup recognition path.
-- The interface uses a readable, responsive type scale. Subtitle font size is calibrated to a 1920px canvas and scales down proportionally for smaller preview/OBS widths.
-- The overlay editor supports Fade, Fade up/down, Slide up/down, Zoom, Blur, and Bounce entrance animations, separate exit animations, adjustable duration, and Linear/Ease/Ease in/Ease out/Ease in-out/Ease out-in timing.
+- The interface uses an electric-blue primary accent and a readable responsive type scale. Subtitle font size is calibrated to a 1920px canvas and scales down proportionally for smaller preview/OBS widths.
+- The overlay editor supports Fade, Fade up/down, Slide up/down/left/right, Zoom, Pop, 3D Flip, Blur, and Bounce entrance animations, separate exit animations, adjustable duration, and configurable easing. Animation playback uses the Web Animations API and preserves the subtitle line through exit transitions.
 - Neon PostgreSQL is optional and is used only for short-lived OBS overlay sessions.
 - Vercel is the primary deployment target. A small Node server is included for self-hosting the built app and API on a server you control.
 
 ## Important capability notes
 
-This is VoiceCaption v0.1.2: an honest browser-recognition MVP, not a claim that every item in the long-term PRD is already solved. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for the phase-by-phase delivery and remaining release gates:
+This is VoiceCaption v0.1.4: an honest browser-recognition MVP, not a claim that every item in the long-term PRD is already solved. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for the phase-by-phase delivery and remaining release gates:
 
 1. **No local AI model:** VoiceCaption does not download or run Whisper, ONNX, or another local speech model.
 2. **Browser recognition varies:** Web Speech API is not supported by every browser. Some browsers send audio to a browser-vendor service. VoiceCaption does not control that provider's retention or processing terms. See [MDN's SpeechRecognition documentation](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition).
-3. **Word timing is estimated:** The standard Web Speech recognition result does not provide reliable word-level timestamps. The current karaoke cursor uses an estimated timing distribution and labels it as estimated. Do not treat this as exact word alignment.
+3. **Word timing is estimated:** The standard Web Speech recognition result does not provide reliable word-level timestamps. The current active-word highlight uses an estimated timing distribution and labels it as estimated. Do not treat this as exact word alignment.
 4. **Microphone selection limitation:** The selected microphone is used for the VoiceCaption audio meter. The browser's built-in speech service manages its own input stream, so the selected device and the meter's audio constraints are not guaranteed to be used by speech recognition.
 5. **Speaker verification is not implemented:** The UI reports it as unavailable. The input meter uses a simple amplitude threshold; it is not full VAD or speaker identity verification.
 6. **OBS sync uses polling:** The separate OBS browser context polls the short-lived session endpoint approximately every 900 ms. This is not a persistent WebSocket and does not promise sub-200 ms propagation.
@@ -29,7 +29,7 @@ A provider-backed streaming STT adapter can be added later for real word timesta
 
 ## Requirements
 
-- Node.js 24.x (the project pins this major version to keep Vercel builds consistent).
+- Node.js 26.x (the project pins this major version to keep Vercel builds consistent).
 - pnpm 12+.
 - A current browser with microphone access and Web Speech Recognition support for live transcription. Use HTTPS in production.
 - Optional: a Neon PostgreSQL database for OBS overlay links.
@@ -81,7 +81,7 @@ The database stores only a random session ID, hashes of the read/write tokens, o
 4. Framework preset: **Vite**.
 5. Build command: `pnpm build`.
 6. Output directory: `dist`.
-7. Use Node.js 24 in Project Settings → Build & Development Settings / Node.js Version.
+7. Use Node.js 26.x in Project Settings → Build and Deployment → Node.js Version. The `engines.node` setting in `package.json` also pins Vercel builds and Functions to 26.x.
 8. If you want users to create OBS overlay links, connect Neon and add `DATABASE_URL` under Project Settings → Environment Variables for Production, Preview, and Development as needed.
 9. Run `scripts/schema.sql` against that Neon database once.
 10. Deploy. Test `/`, `/studio`, `/overlay-editor`, and a real `/overlay/:token` URL in a Preview Deployment before sharing it.
@@ -183,3 +183,22 @@ e2e/                        Playwright smoke tests
 ## License
 
 MIT. See [LICENSE](LICENSE). Check licenses for any additional provider, font, or model you add in the future. This repository does not bundle speech model weights.
+
+
+## v0.1.3 UI and animation update
+
+- Changed the primary accent palette to electric blue while retaining the dark interface.
+- Improved responsive typography and raised the smallest utility text to a readable 12px baseline. Subtitle text scales against the 1920px canvas reference with a 20px minimum preview size.
+- Replaced CSS attribute-based animation triggering with the Web Animations API. The subtitle renderer now retains its last line while the exit animation completes, fixing the previous instant-disappearance bug.
+- Added Slide left/right, Pop, and 3D Flip presets alongside Fade, Fade up/down, Slide up/down, Zoom, Blur, and Bounce.
+- Preview text now updates interactively in the live canvas; animation is triggered by content/settings changes without a replay control.
+- Added unit tests for every animation preset and easing mapping.
+
+
+## Official repository
+
+Source code and issue tracking: [github.com/Reyofficial77/voice-caption](https://github.com/Reyofficial77/voice-caption).
+
+## Icon attribution
+
+VoiceCaption uses Feather-style SVG icons from [Feather](https://feathericons.com/), licensed under the MIT License.
