@@ -663,3 +663,7 @@ input[type="range"], .toggle-row input { accent-color: var(--accent-strong); }
 .app-frame input[type="range"],
 .app-frame .toggle-row input { accent-color: #168bff !important; }
 .app-frame .audio-meter { background: #1d3147; }
+
+
+/* Caption timestamp */
+.subtitle-timestamp { display: block; margin-top: 5px; color: rgba(255,255,255,.72); font: 600 clamp(10px, .65vw, 13px)/1.2 'SFMono-Regular', Consolas, monospace; text-align: center; letter-spacing: .04em; text-shadow: 0 1px 4px rgba(0,0,0,.8); }
