@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { estimateWordTimings } from '../lib/timing';
 import { browserSpeechAdapter } from '../features/recognition/browserSpeechAdapter';
+import { useDeepgramRecognition } from './useDeepgramRecognition';
 import type { SpeechStatus, SubtitleLine } from '../lib/types';
 
 type LocalModelStatus = 'checking' | SpeechRecognitionAvailability | 'unsupported';
@@ -8,6 +9,7 @@ export type SpeechRecognitionController = {
   status: SpeechStatus;
   error: string | null;
   supported: boolean;
+  engine: 'browser' | 'deepgram';
   line: SubtitleLine | null;
   localModelStatus: LocalModelStatus;
   prepareLocalModel: () => Promise<void>;
@@ -26,12 +28,15 @@ function setModelStatus(
   update(status);
 }
 
-export function useSpeechRecognition(language: string): SpeechRecognitionController {
+export function useSpeechRecognition(language: string, deviceId = ''): SpeechRecognitionController {
   const [status, setStatus] = useState<SpeechStatus>('idle');
   const [error, setError] = useState<string | null>(null);
   const [line, setLine] = useState<SubtitleLine | null>(null);
   const [supported, setSupported] = useState(false);
   const [localModelStatus, setLocalModelStatus] = useState<LocalModelStatus>('checking');
+  const [engine, setEngine] = useState<'browser' | 'deepgram'>('browser');
+  const activeEngineRef = useRef<'browser' | 'deepgram'>('browser');
+  const cloud = useDeepgramRecognition(language, deviceId);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const shouldRunRef = useRef(false);
   const resultsRef = useRef<Map<number, ResultBucket>>(new Map());
@@ -97,13 +102,23 @@ export function useSpeechRecognition(language: string): SpeechRecognitionControl
     }
   }, [language]);
 
+  const beginDeepgram = useCallback(() => {
+    if (!shouldRunRef.current) return;
+    activeEngineRef.current = 'deepgram';
+    setEngine('deepgram');
+    if (restartTimerRef.current !== null) window.clearTimeout(restartTimerRef.current);
+    restartTimerRef.current = null;
+    recognitionRef.current?.abort();
+    recognitionRef.current = null;
+    setError(null);
+    void cloud.start();
+  }, [cloud.start]);
+
   const startRecognition = useCallback(() => {
     const Constructor = browserSpeechAdapter.getConstructor();
     if (!Constructor) {
       setSupported(false);
-      shouldRunRef.current = false;
-      setStatus('unsupported');
-      setError('This browser does not provide the Web Speech Recognition API. Try a current Chromium-based browser.');
+      beginDeepgram();
       return;
     }
     const recognition = new Constructor();
@@ -166,8 +181,12 @@ export function useSpeechRecognition(language: string): SpeechRecognitionControl
         'language-not-supported': `The browser does not support speech recognition for ${language}.`,
         'no-speech': 'No speech was detected. Keep speaking or check your microphone.',
       };
+      if (['service-not-allowed', 'network', 'language-not-supported'].includes(event.error)) {
+        beginDeepgram();
+        return;
+      }
       setError(description[event.error] ?? `Speech recognition error: ${event.error}`);
-      if (['not-allowed', 'service-not-allowed', 'audio-capture', 'network', 'language-not-supported'].includes(event.error)) {
+      if (['not-allowed', 'audio-capture'].includes(event.error)) {
         shouldRunRef.current = false;
         if (restartTimerRef.current !== null) window.clearTimeout(restartTimerRef.current);
         restartTimerRef.current = null;
@@ -175,6 +194,7 @@ export function useSpeechRecognition(language: string): SpeechRecognitionControl
       }
     };
     recognition.onend = () => {
+      if (activeEngineRef.current !== 'browser') return;
       if (!shouldRunRef.current) {
         setStatus((current) => current === 'error' ? 'error' : 'idle');
         return;
@@ -192,31 +212,42 @@ export function useSpeechRecognition(language: string): SpeechRecognitionControl
       setError(cause instanceof Error ? cause.message : 'Unable to start browser speech recognition.');
       shouldRunRef.current = false;
     }
-  }, [language]);
+  }, [beginDeepgram, language]);
 
   const start = useCallback(() => {
     if (shouldRunRef.current) return;
     shouldRunRef.current = true;
     setError(null);
+    if (!browserSpeechAdapter.isSupported()) {
+      setSupported(false);
+      beginDeepgram();
+      return;
+    }
+    activeEngineRef.current = 'browser';
+    setEngine('browser');
     // Start synchronously inside the button click so the browser's user-activation requirement is preserved.
     startRecognition();
-  }, [startRecognition]);
+  }, [beginDeepgram, startRecognition]);
 
   const stop = useCallback(() => {
     shouldRunRef.current = false;
+    activeEngineRef.current = 'browser';
+    cloud.stop();
+    setEngine('browser');
     if (restartTimerRef.current !== null) window.clearTimeout(restartTimerRef.current);
     restartTimerRef.current = null;
     recognitionRef.current?.stop();
     recognitionRef.current = null;
     setLine(null);
     setStatus('idle');
-  }, []);
+  }, [cloud.stop]);
 
   useEffect(() => () => {
     shouldRunRef.current = false;
+    cloud.stop();
     if (restartTimerRef.current !== null) window.clearTimeout(restartTimerRef.current);
     recognitionRef.current?.abort();
   }, []);
 
-  return { status, error, supported, line, localModelStatus, prepareLocalModel, start, stop };
+  return { status: engine === 'deepgram' ? cloud.status : status, error: engine === 'deepgram' ? cloud.error : error, supported, engine, line: engine === 'deepgram' ? cloud.line : line, localModelStatus, prepareLocalModel, start, stop };
 }

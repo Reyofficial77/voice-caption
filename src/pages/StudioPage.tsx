@@ -31,7 +31,7 @@ export function StudioPage() {
   const [isCreatingOverlay, setIsCreatingOverlay] = useState(false);
   const [copied, setCopied] = useState(false);
   const audio = useAudioMonitor();
-  const speech = useSpeechRecognition(settings.recognitionLanguage);
+  const speech = useSpeechRecognition(settings.recognitionLanguage, audio.selectedDeviceId);
   const updateTimerRef = useRef<number | null>(null);
   const latestSnapshot = useMemo<OverlaySnapshot>(() => ({
     line: speech.line,
@@ -41,7 +41,6 @@ export function StudioPage() {
 
   const startSession = async () => {
     setNotice(null);
-    if (!speech.supported) { speech.start(); return; }
     speech.start();
     setRunning(true);
     setPaused(false);
@@ -162,7 +161,7 @@ export function StudioPage() {
       <div className="studio-grid">
         <section className="studio-main-column">
           <article className="panel session-panel">
-            <div className="panel-heading"><div><div className="panel-kicker">01 / CAPTURE</div><h2>Microphone & recognition</h2><p>Choose a language and start your live session.</p></div><div className={`engine-chip ${speech.supported ? 'engine-ready' : ''}`}><span className="engine-dot" /> Browser Speech API</div></div>
+            <div className="panel-heading"><div><div className="panel-kicker">01 / CAPTURE</div><h2>Microphone & recognition</h2><p>Choose a language and start your live session.</p></div><div className={`engine-chip ${speech.status === 'listening' ? 'engine-ready' : ''}`}><span className="engine-dot" /> {speech.engine === 'deepgram' ? 'Deepgram Streaming' : speech.supported ? 'Browser Speech API' : 'Cloud fallback on start'}</div></div>
             <div className="control-grid">
               <label className="field"><span>Recognition language</span><select value={settings.recognitionLanguage} onChange={(event) => updateSettings({ recognitionLanguage: event.target.value })} disabled={running && !paused}>{LANGUAGES.map((option) => <option key={option.code} value={option.code}>{option.label}</option>)}</select></label>
               <label className="field"><span>Microphone input</span><select value={audio.selectedDeviceId} onChange={(event) => audio.setSelectedDeviceId(event.target.value)} disabled={audio.isCapturing}><option value="">Default microphone</option>{audio.devices.map((device) => <option key={device.deviceId} value={device.deviceId}>{device.label}</option>)}</select></label>
@@ -179,7 +178,7 @@ export function StudioPage() {
             {audio.error && <p className="inline-error"><AlertCircle size={14} /> {audio.error}</p>}
             {speech.error && <p className="inline-error"><AlertCircle size={14} /> {speech.error}</p>}
             {!running && speech.localModelStatus === 'downloadable' && <button className="text-button" onClick={() => void speech.prepareLocalModel()}><ArrowDownToLine size={13} /> Download on-device speech model for {settings.recognitionLanguage}</button>}
-            <div className="engine-disclosure"><ShieldAlert size={16} /><p><strong>Browser-managed recognition.</strong> The selected microphone is used for this input meter. The browser's speech service manages its own audio input and may send audio to its provider; microphone selection and local audio filters are not guaranteed to control that service.</p></div>
+            <div className="engine-disclosure"><ShieldAlert size={16} /><p><strong>{speech.engine === 'deepgram' ? 'Cloud streaming recognition.' : 'Browser-managed recognition.'}</strong> {speech.engine === 'deepgram' ? 'Audio is streamed securely to Deepgram for live transcription and word timestamps. This fallback requires the deployment owner to configure DEEPGRAM_API_KEY; provider usage may be billable.' : 'VoiceCaption automatically switches to Deepgram if browser recognition is unavailable or fails. Browser recognition may send audio to the browser provider; the selected microphone is only guaranteed for the audio meter.'}</p></div>
           </article>
 
           <article className="panel transcript-panel">
@@ -202,7 +201,7 @@ export function StudioPage() {
           <article className="panel status-panel">
             <div className="panel-heading panel-heading-compact"><div><div className="panel-kicker">SYSTEM CHECK</div><h2>Session health</h2></div><Settings2 size={17} className="muted-icon" /></div>
             <div className="health-row"><span className="health-icon"><Mic size={15} /></span><div><strong>Microphone meter</strong><small>{audio.isCapturing ? 'Connected' : 'Not active'}</small></div><span className={`health-state ${audio.isCapturing ? 'health-ok' : ''}`}>{audio.isCapturing ? 'READY' : 'IDLE'}</span></div>
-            <div className="health-row"><span className="health-icon"><Headphones size={15} /></span><div><strong>Speech recognition</strong><small>{speech.supported ? 'Browser API detected' : 'Check browser support'}</small></div><span className={`health-state ${speech.supported ? 'health-ok' : 'health-warn'}`}>{speech.supported ? 'READY' : 'CHECK'}</span></div>
+            <div className="health-row"><span className="health-icon"><Headphones size={15} /></span><div><strong>Speech recognition</strong><small>{speech.engine === 'deepgram' ? 'Deepgram streaming engine' : speech.supported ? 'Browser API detected' : 'Cloud fallback available'}</small></div><span className={`health-state ${speech.supported ? 'health-ok' : 'health-warn'}`}>{speech.status === 'listening' || speech.supported ? 'READY' : 'CHECK'}</span></div>
             <div className="health-row"><span className="health-icon"><ShieldAlert size={15} /></span><div><strong>Speaker verification</strong><small>No model/provider configured</small></div><span className="health-state health-warn">OFF</span></div>
             <div className="health-row"><span className="health-icon"><MonitorPlay size={15} /></span><div><strong>OBS connection</strong><small>{sessionCredentials ? 'Overlay session created' : 'Not connected'}</small></div><span className={`health-state ${sessionCredentials ? 'health-ok' : ''}`}>{sessionCredentials ? 'READY' : 'IDLE'}</span></div>
             <a className="panel-text-link" href="/overlay-editor">Customize subtitle appearance <ArrowDownToLine size={13} /></a>

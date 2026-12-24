@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import sessionApi from '../api/v1/session.ts';
+import speechTokenApi from '../api/v1/speech-token.ts';
 
 const root = process.cwd();
 const distDir = resolve(root, 'dist');
@@ -26,7 +27,9 @@ function sendText(response: ServerResponse, status: number, message: string): vo
   response.end(message);
 }
 
-async function forwardSessionApi(request: IncomingMessage, response: ServerResponse): Promise<void> {
+type FetchApi = { fetch(request: Request): Promise<Response> };
+
+async function forwardApi(request: IncomingMessage, response: ServerResponse, api: FetchApi): Promise<void> {
   const contentLength = Number(request.headers['content-length'] ?? 0);
   if (contentLength > 20_000) { sendText(response, 413, 'Request body is too large.'); return; }
   const chunks: Buffer[] = [];
@@ -53,7 +56,7 @@ async function forwardSessionApi(request: IncomingMessage, response: ServerRespo
     headers,
     ...(body !== undefined ? { body } : {}),
   });
-  const webResponse = await sessionApi.fetch(webRequest);
+  const webResponse = await api.fetch(webRequest);
   const responseHeaders: Record<string, string> = {};
   webResponse.headers.forEach((value, key) => { responseHeaders[key] = value; });
   response.writeHead(webResponse.status, responseHeaders);
@@ -81,8 +84,9 @@ function serveStatic(pathname: string, request: IncomingMessage, response: Serve
 
 const server = createServer((request, response) => {
   const pathname = new URL(request.url ?? '/', `http://${request.headers.host ?? 'localhost'}`).pathname;
-  if (pathname === '/api/v1/session') {
-    void forwardSessionApi(request, response).catch((cause: unknown) => {
+  const api = pathname === '/api/v1/session' ? sessionApi : pathname === '/api/v1/speech-token' ? speechTokenApi : null;
+  if (api) {
+    void forwardApi(request, response, api).catch((cause: unknown) => {
       const message = cause instanceof Error ? cause.message : 'Internal server error';
       sendText(response, 500, message);
     });

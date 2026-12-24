@@ -7,7 +7,7 @@ Free, open-source live captions for individual streamers and creators. VoiceCapt
 - Designed for individuals. There are no accounts, organizations, team workspaces, tenant administration screens, or billing features.
 - Organizations that need a managed deployment should fork this repository and deploy their own instance on infrastructure they control.
 - React + Vite + TypeScript + Tailwind CSS.
-- Browser-native Web Speech API is the zero-setup recognition path.
+- Browser-native Web Speech API is the zero-setup primary recognition path. If it is missing or returns a fatal service/language/network error, VoiceCaption automatically falls back to Deepgram Nova-3 streaming STT.
 - The interface uses an electric-blue primary accent and a readable responsive type scale. Subtitle font size is calibrated to a 1920px canvas and scales down proportionally for smaller preview/OBS widths.
 - The overlay editor supports Fade, Fade up/down, Slide up/down/left/right, Zoom, Pop, 3D Flip, Blur, and Bounce entrance animations, separate exit animations, adjustable duration, and configurable easing. Animation playback uses the Web Animations API and preserves the subtitle line through exit transitions.
 - Neon PostgreSQL is optional and is used for shareable OBS overlay sessions. Links do not expire automatically; they remain active until stopped or replaced.
@@ -25,13 +25,13 @@ This is VoiceCaption v0.1.4: an honest browser-recognition MVP, not a claim that
 6. **OBS sync uses polling:** The separate OBS browser context polls the session endpoint approximately every 900 ms. This is not a persistent WebSocket and does not promise sub-200 ms propagation.
 7. **Neon is optional for the studio:** The landing page, settings, microphone meter, browser recognition, and local preview work without Neon. A separate OBS overlay URL requires `DATABASE_URL`; the API creates and migrates its table automatically on first use.
 
-A provider-backed streaming STT adapter can be added later for real word timestamps, selected-microphone audio routing, and speaker services. This repository intentionally does not include a fake cloud provider or a paid service that is silently enabled.
+The optional Deepgram fallback streams selected-microphone PCM audio directly from the browser to Deepgram over a secure WebSocket. A short-lived access token is minted by the server; the permanent API key never enters the browser. The fallback is disabled until the deployment owner configures `DEEPGRAM_API_KEY`. Provider processing may incur usage charges; it is not silently enabled or advertised as unlimited/free.
 
 ## Requirements
 
 - Node.js 26.x (the project pins this major version to keep Vercel builds consistent).
 - pnpm 12+.
-- A current browser with microphone access and Web Speech Recognition support for live transcription. Use HTTPS in production.
+- A current browser with microphone access. Web Speech Recognition is used when available; the optional Deepgram fallback works in browsers with MediaDevices, Web Audio, and WebSocket support. Use HTTPS in production.
 - Optional: a Neon PostgreSQL database for OBS overlay links.
 
 ## Local development
@@ -86,15 +86,26 @@ The database stores only a random session ID, hashes of the read/write tokens, o
 9. No manual schema step is needed; the API initializes the table on first use.
 10. Deploy. Test `/`, `/studio`, `/overlay-editor`, and a real `/overlay/:token` URL in a Preview Deployment before sharing it.
 
-The `vercel.json` file includes the SPA rewrite needed for direct navigation to React Router paths. The API function remains at `/api/v1/session`.
+The `vercel.json` file includes the SPA rewrite needed for direct navigation to React Router paths. API functions are available at `/api/v1/session` and `/api/v1/speech-token`.
 
 ### Vercel environment variables
 
 | Variable | Required | Purpose |
 |---|---:|---|
 | `DATABASE_URL` | No | Enables persistent OBS overlay sessions. The core studio still works without it. |
+| `DEEPGRAM_API_KEY` | No | Enables automatic cloud STT fallback when browser speech recognition is unavailable. Keep this server-side; use a Deepgram key with Member permissions or higher. |
 
 Do not add speech-provider secrets or any database credential to a `VITE_*` variable.
+
+### Enable cloud speech fallback
+
+1. Create a Deepgram account and a project API key with **Member** permissions or higher. New accounts currently include trial credit; continued use is subject to Deepgram's current pricing and account limits.
+2. In Vercel → Project → Settings → Environment Variables, add `DEEPGRAM_API_KEY` for the environments you deploy.
+3. Redeploy the project. Do not use a `VITE_*` prefix and never paste the permanent key into the browser.
+4. Start a session. VoiceCaption tries the browser speech service first, then switches to Deepgram when the browser API is missing or reports an unsupported language/service/network failure.
+
+The fallback uses Nova-3 streaming transcription. Indonesian is supported. The temporary token is only needed to open the streaming connection; an established WebSocket can continue for a long stream even after that token expires. See [Deepgram token authentication](https://developers.deepgram.com/guides/fundamentals/token-based-authentication) and [Nova-3 language support](https://developers.deepgram.com/docs/models-languages-overview). Usage is billed or deducted from account credits according to the provider's current terms.
+
 
 ## OBS Browser Source
 
@@ -110,14 +121,14 @@ The overlay link does not expire automatically, so it can be used for long strea
 
 ## Self-host on your own server
 
-The included Node server serves `dist/` and forwards `/api/v1/session` to the same API handler used by Vercel. Configure your reverse proxy to forward the original `Host` and `X-Forwarded-Proto` headers.
+The included Node server serves `dist/` and forwards `/api/v1/session` and `/api/v1/speech-token` to the same API handlers used by Vercel. Configure your reverse proxy to forward the original `Host` and `X-Forwarded-Proto` headers.
 
 ```bash
 pnpm install
 pnpm build
 ```
 
-Set `DATABASE_URL` on your own host if you want OBS overlay links, then run:
+Set `DATABASE_URL` on your own host if you want OBS overlay links. Set `DEEPGRAM_API_KEY` if you want cloud speech fallback, then run:
 
 ```bash
 pnpm start:server
@@ -156,12 +167,13 @@ Microphone and OBS end-to-end testing still needs a real browser permission gran
 See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for what is implemented in this MVP and what remains before calling it a complete PRD v1.0.
 
 ```text
-api/v1/session.ts          Vercel function for ephemeral overlay sessions
+api/v1/session.ts          Vercel function for OBS overlay sessions
+api/v1/speech-token.ts     Server-only Deepgram temporary-token endpoint
 server/index.ts            Node self-host server
 scripts/schema.sql          Optional Neon schema
 src/components/             Shared app shell and subtitle renderer
 src/features/               Reserved feature boundaries for audio/STT/subtitles/overlay
-src/hooks/                  Browser audio, recognition, and settings hooks
+src/hooks/                  Browser audio, recognition, cloud fallback, and settings hooks
 src/lib/                    Settings, timing, API client, and shared types
 src/pages/                  Landing, studio, editor, settings, privacy, overlay
 src/styles/globals.css      Product UI and responsive styling
@@ -172,8 +184,8 @@ e2e/                        Playwright smoke tests
 ## Privacy and security
 
 - Microphone permission is requested only after the user starts a session.
-- The application does not persist raw audio.
-- Browser recognition may send audio to a third-party speech service; disclose this to users.
+- The application does not persist raw audio. When the Deepgram fallback is used, audio is streamed to Deepgram for live processing and is not stored by VoiceCaption.
+- Browser recognition may send audio to a browser-vendor speech service. When fallback is active, audio is streamed to Deepgram; users should be informed before enabling this path.
 - Overlay tokens are generated with cryptographic randomness. Only SHA-256 token hashes are persisted.
 - Overlay sessions have no automatic expiry. A link remains active until its session is stopped or replaced.
 - The write token is held in the active browser tab's `sessionStorage`; the public read token is present in the overlay URL.
