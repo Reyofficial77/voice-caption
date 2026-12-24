@@ -201,6 +201,7 @@ input[type="range"] { width: 100%; accent-color: var(--accent-strong); cursor: p
 .subtitle-stage-transparent { padding: 3.5% 3%; }
 .subtitle-stage-transparent .subtitle-shell { align-items: inherit; }
 .obs-overlay-page { position: fixed; inset: 0; overflow: hidden; background: transparent; }
+html:has(.obs-overlay-page), body:has(.obs-overlay-page), #root:has(.obs-overlay-page) { background: transparent !important; }
 .overlay-debug { position: fixed; left: 10px; bottom: 10px; padding: 5px 8px; color: #fff; background: rgba(80, 15, 15, .78); font: 10px 'SFMono-Regular', Consolas, monospace; }
 
 /* Overlay editor */
