@@ -10,7 +10,7 @@ Free, open-source live captions for individual streamers and creators. VoiceCapt
 - Browser-native Web Speech API is the zero-setup recognition path.
 - The interface uses an electric-blue primary accent and a readable responsive type scale. Subtitle font size is calibrated to a 1920px canvas and scales down proportionally for smaller preview/OBS widths.
 - The overlay editor supports Fade, Fade up/down, Slide up/down/left/right, Zoom, Pop, 3D Flip, Blur, and Bounce entrance animations, separate exit animations, adjustable duration, and configurable easing. Animation playback uses the Web Animations API and preserves the subtitle line through exit transitions.
-- Neon PostgreSQL is optional and is used only for short-lived OBS overlay sessions.
+- Neon PostgreSQL is optional and is used for shareable OBS overlay sessions. Links do not expire automatically; they remain active until stopped or replaced.
 - Vercel is the primary deployment target. A small Node server is included for self-hosting the built app and API on a server you control.
 
 ## Important capability notes
@@ -22,7 +22,7 @@ This is VoiceCaption v0.1.4: an honest browser-recognition MVP, not a claim that
 3. **Word timing is estimated:** The standard Web Speech recognition result does not provide reliable word-level timestamps. The current active-word highlight uses an estimated timing distribution and labels it as estimated. Do not treat this as exact word alignment.
 4. **Microphone selection limitation:** The selected microphone is used for the VoiceCaption audio meter. The browser's built-in speech service manages its own input stream, so the selected device and the meter's audio constraints are not guaranteed to be used by speech recognition.
 5. **Speaker verification is not implemented:** The UI reports it as unavailable. The input meter uses a simple amplitude threshold; it is not full VAD or speaker identity verification.
-6. **OBS sync uses polling:** The separate OBS browser context polls the short-lived session endpoint approximately every 900 ms. This is not a persistent WebSocket and does not promise sub-200 ms propagation.
+6. **OBS sync uses polling:** The separate OBS browser context polls the session endpoint approximately every 900 ms. This is not a persistent WebSocket and does not promise sub-200 ms propagation.
 7. **Neon is optional for the studio:** The landing page, settings, microphone meter, browser recognition, and local preview work without Neon. A separate OBS overlay URL requires `DATABASE_URL` and the SQL schema below.
 
 A provider-backed streaming STT adapter can be added later for real word timestamps, selected-microphone audio routing, and speaker services. This repository intentionally does not include a fake cloud provider or a paid service that is silently enabled.
@@ -71,7 +71,7 @@ DATABASE_URL=postgresql://USER:PASSWORD@HOST/DATABASE?sslmode=require
 
 5. Never prefix `DATABASE_URL` with `VITE_`. It must remain server-side.
 
-The database stores only a random session ID, hashes of the read/write tokens, overlay settings, the latest subtitle snapshot, status, and expiration timestamps. It does not store raw microphone recordings or a transcript history. Public overlay links are bearer links: anyone with the URL can read that session's captions until the link expires or is stopped.
+The database stores only a random session ID, hashes of the read/write tokens, overlay settings, the latest subtitle snapshot, and session status. It does not store raw microphone recordings or a transcript history. Public overlay links are bearer links: anyone with the URL can read that session's captions until the session is stopped or replaced.
 
 ## Deploy to Vercel
 
@@ -92,7 +92,7 @@ The `vercel.json` file includes the SPA rewrite needed for direct navigation to 
 
 | Variable | Required | Purpose |
 |---|---:|---|
-| `DATABASE_URL` | No | Enables short-lived OBS overlay sessions. The core studio still works without it. |
+| `DATABASE_URL` | No | Enables persistent OBS overlay sessions. The core studio still works without it. |
 
 Do not add speech-provider secrets or any database credential to a `VITE_*` variable.
 
@@ -106,7 +106,7 @@ Do not add speech-provider secrets or any database credential to a `VITE_*` vari
 6. Keep custom CSS blank unless you have a specific reason to override it.
 7. Position/scale the Browser Source as needed. The background is transparent.
 
-The overlay link expires four hours after creation. Create a new link when it expires. Stopping the studio invalidates the session. Do not share an overlay URL publicly unless you intend those viewers to see the captions.
+The overlay link does not expire automatically, so it can be used for long streams. Stopping or replacing the session invalidates the previous link. Do not share an overlay URL publicly unless you intend those viewers to see the captions.
 
 ## Self-host on your own server
 
@@ -175,7 +175,7 @@ e2e/                        Playwright smoke tests
 - The application does not persist raw audio.
 - Browser recognition may send audio to a third-party speech service; disclose this to users.
 - Overlay tokens are generated with cryptographic randomness. Only SHA-256 token hashes are persisted.
-- Overlay sessions expire after four hours and expired records are removed when a new session is created.
+- Overlay sessions have no automatic expiry. A link remains active until its session is stopped or replaced.
 - The write token is held in the active browser tab's `sessionStorage`; the public read token is present in the overlay URL.
 - Validate deployment origins and configure platform-level abuse protection/rate limits before opening a high-traffic public instance.
 - HTTPS is required for microphone capture outside localhost.
