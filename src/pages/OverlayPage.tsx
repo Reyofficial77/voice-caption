@@ -42,7 +42,7 @@ export function OverlayPage() {
   return (
     <main className="obs-overlay-page">
       <SubtitleDisplay line={snapshot.active ? snapshot.line : null} settings={settings} transparent />
-      {showDebug && error && <div className="overlay-debug">Overlay session unavailable. Check the URL and session expiry.</div>}
+      {showDebug && error && <div className="overlay-debug">Overlay session unavailable. Check the URL or whether the session was stopped.</div>}
     </main>
   );
 }
