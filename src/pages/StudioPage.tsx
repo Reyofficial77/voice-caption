@@ -43,12 +43,14 @@ export function StudioPage() {
     setNotice(null);
     if (!speech.supported) { speech.start(); return; }
     speech.start();
+    setRunning(true);
+    setPaused(false);
     try {
       await audio.start();
-      setRunning(true);
-      setPaused(false);
     } catch (cause) {
       speech.stop();
+      setRunning(false);
+      setPaused(false);
       setNotice({ type: 'error', text: cause instanceof Error ? cause.message : 'Could not start the microphone.' });
     }
   };
@@ -176,6 +178,7 @@ export function StudioPage() {
             </div>
             {audio.error && <p className="inline-error"><AlertCircle size={14} /> {audio.error}</p>}
             {speech.error && <p className="inline-error"><AlertCircle size={14} /> {speech.error}</p>}
+            {!running && speech.localModelStatus === 'downloadable' && <button className="text-button" onClick={() => void speech.prepareLocalModel()}><Download size={13} /> Download on-device speech model for {settings.recognitionLanguage}</button>}
             <div className="engine-disclosure"><ShieldAlert size={16} /><p><strong>Browser-managed recognition.</strong> The selected microphone is used for this input meter. The browser's speech service manages its own audio input and may send audio to its provider; microphone selection and local audio filters are not guaranteed to control that service.</p></div>
           </article>
 
