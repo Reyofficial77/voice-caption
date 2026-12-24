@@ -207,10 +207,8 @@ export function useSpeechRecognition(language: string, deviceId = ''): SpeechRec
     recognitionRef.current = recognition;
     try {
       recognition.start();
-    } catch (cause) {
-      setStatus('error');
-      setError(cause instanceof Error ? cause.message : 'Unable to start browser speech recognition.');
-      shouldRunRef.current = false;
+    } catch {
+      beginDeepgram();
     }
   }, [beginDeepgram, language]);
 

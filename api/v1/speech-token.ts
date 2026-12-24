@@ -32,7 +32,7 @@ export default {
     try {
       const response = await fetch('https://api.deepgram.com/v1/auth/grant', {
         method: 'POST',
-        headers: { Authorization: \`Token \${apiKey}\`, 'Content-Type': 'application/json' },
+        headers: { Authorization: 'Token ' + apiKey, 'Content-Type': 'application/json' },
         body: JSON.stringify({ ttl_seconds: 60 }),
         cache: 'no-store',
       });
