@@ -18,6 +18,10 @@ const settingsSchema = z.object({
   maxLines: z.number().int().min(1).max(4),
   backgroundOpacity: z.number().min(0).max(0.9),
   disappearanceDelayMs: z.number().int().min(0).max(10000),
+  entranceAnimation: z.enum(['none', 'fade', 'fade-up', 'fade-down', 'slide-up', 'slide-down', 'zoom', 'blur', 'bounce']),
+  exitAnimation: z.enum(['none', 'fade', 'fade-up', 'fade-down', 'slide-up', 'slide-down', 'zoom', 'blur', 'bounce']),
+  animationEasing: z.enum(['linear', 'ease', 'ease-in', 'ease-out', 'ease-in-out', 'ease-out-in']),
+  animationDurationMs: z.number().int().min(0).max(2000),
   recognitionLanguage: z.string().min(2).max(20),
 });
 const wordSchema = z.object({ text: z.string().min(1).max(80), startAt: z.number(), endAt: z.number() });

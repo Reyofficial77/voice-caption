@@ -1,6 +1,8 @@
 export type LanguageOption = { code: string; label: string };
 export type SpeechStatus = 'idle' | 'listening' | 'paused' | 'error' | 'unsupported';
 export type TimingQuality = 'estimated' | 'provider';
+export type SubtitleAnimation = 'none' | 'fade' | 'fade-up' | 'fade-down' | 'slide-up' | 'slide-down' | 'zoom' | 'blur' | 'bounce';
+export type SubtitleEasing = 'linear' | 'ease' | 'ease-in' | 'ease-out' | 'ease-in-out' | 'ease-out-in';
 export type SubtitleWord = { text: string; startAt: number; endAt: number };
 export type SubtitleLine = {
   words: SubtitleWord[];
@@ -24,6 +26,10 @@ export type SubtitleSettings = {
   maxLines: number;
   backgroundOpacity: number;
   disappearanceDelayMs: number;
+  entranceAnimation: SubtitleAnimation;
+  exitAnimation: SubtitleAnimation;
+  animationEasing: SubtitleEasing;
+  animationDurationMs: number;
   recognitionLanguage: string;
 };
 export type OverlaySnapshot = {
@@ -54,7 +60,7 @@ export const LANGUAGES: LanguageOption[] = [
 
 export const DEFAULT_SETTINGS: SubtitleSettings = {
   fontFamily: 'Segoe UI, Arial, sans-serif',
-  fontSize: 42,
+  fontSize: 48,
   fontWeight: 800,
   textColor: '#FFFFFF',
   highlightColor: '#F5D547',
@@ -67,5 +73,9 @@ export const DEFAULT_SETTINGS: SubtitleSettings = {
   maxLines: 2,
   backgroundOpacity: 0,
   disappearanceDelayMs: 1200,
+  entranceAnimation: 'fade-up',
+  exitAnimation: 'fade',
+  animationEasing: 'ease-out-in',
+  animationDurationMs: 420,
   recognitionLanguage: 'id-ID',
 };

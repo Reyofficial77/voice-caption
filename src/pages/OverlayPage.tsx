@@ -19,7 +19,7 @@ export function OverlayPage() {
       try {
         const result = await getOverlaySnapshot(token);
         if (!active) return;
-        setSettings(result.settings);
+        setSettings({ ...DEFAULT_SETTINGS, ...result.settings });
         setSnapshot(result.status === 'active' ? result.snapshot : { line: null, active: false, updatedAt: Date.now() });
         setError(false);
         if (result.status === 'stopped') terminated = true;

@@ -8,12 +8,14 @@ Free, open-source live captions for individual streamers and creators. VoiceCapt
 - Organizations that need a managed deployment should fork this repository and deploy their own instance on infrastructure they control.
 - React + Vite + TypeScript + Tailwind CSS.
 - Browser-native Web Speech API is the zero-setup recognition path.
+- The interface uses a readable, responsive type scale. Subtitle font size is calibrated to a 1920px canvas and scales down proportionally for smaller preview/OBS widths.
+- The overlay editor supports Fade, Fade up/down, Slide up/down, Zoom, Blur, and Bounce entrance animations, separate exit animations, adjustable duration, and Linear/Ease/Ease in/Ease out/Ease in-out/Ease out-in timing.
 - Neon PostgreSQL is optional and is used only for short-lived OBS overlay sessions.
 - Vercel is the primary deployment target. A small Node server is included for self-hosting the built app and API on a server you control.
 
 ## Important capability notes
 
-This is VoiceCaption v0.1.0: an honest browser-recognition MVP, not a claim that every item in the long-term PRD is already solved. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for the phase-by-phase delivery and remaining release gates:
+This is VoiceCaption v0.1.2: an honest browser-recognition MVP, not a claim that every item in the long-term PRD is already solved. See [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) for the phase-by-phase delivery and remaining release gates:
 
 1. **No local AI model:** VoiceCaption does not download or run Whisper, ONNX, or another local speech model.
 2. **Browser recognition varies:** Web Speech API is not supported by every browser. Some browsers send audio to a browser-vendor service. VoiceCaption does not control that provider's retention or processing terms. See [MDN's SpeechRecognition documentation](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition).
