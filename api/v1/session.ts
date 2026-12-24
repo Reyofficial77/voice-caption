@@ -105,14 +105,14 @@ export default {
         const initialSnapshot: Snapshot = { line: null, active: false, updatedAt: Date.now() };
         await sql`DELETE FROM overlay_sessions WHERE expires_at < NOW()`;
         const rows = await sql`
-          INSERT INTO overlay_sessions (token_hash, write_token_hash, settings, snapshot, status, expires_at)
+          INSERT INTO overlay_sessions (token_hash, write_token_hash, settings, snapshot, status)
           VALUES (${hashToken(overlayToken)}, ${hashToken(writeToken)}, ${JSON.stringify(settings)}::jsonb,
-            ${JSON.stringify(initialSnapshot)}::jsonb, 'active', NOW() + INTERVAL '4 hours')
-          RETURNING id::text AS "sessionId", expires_at AS "expiresAt"
+            ${JSON.stringify(initialSnapshot)}::jsonb, 'active')
+          RETURNING id::text AS "sessionId"
         `;
-        const created = rows[0] as { sessionId: string; expiresAt: Date | string } | undefined;
+        const created = rows[0] as { sessionId: string } | undefined;
         if (!created) return json({ error: 'Could not create the overlay session.' }, 500);
-        return json({ sessionId: created.sessionId, writeToken, overlayToken, expiresAt: created.expiresAt });
+        return json({ sessionId: created.sessionId, writeToken, overlayToken });
       }
 
       if (request.method === 'GET') {
