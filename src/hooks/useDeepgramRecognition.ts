@@ -174,14 +174,16 @@ export function useDeepgramRecognition(language: string, deviceId = '') {
       setStatus('listening');
 
       if (!audioContext || !stream) throw new Error('Microphone audio stream is unavailable.');
-      source = audioContext.createMediaStreamSource(stream);
-      processor = audioContext.createScriptProcessor(4096, 1, 1);
+      const activeContext = audioContext;
+      const activeStream = stream;
+      source = activeContext.createMediaStreamSource(activeStream);
+      processor = activeContext.createScriptProcessor(4096, 1, 1);
       silentGain = audioContext.createGain();
       silentGain.gain.value = 0;
       processor.onaudioprocess = (event) => {
         if (!socketOpen || !runningRef.current) return;
         const audio = event.inputBuffer.getChannelData(0);
-        const pcm = toPcm16(audio, context.sampleRate, 16000);
+        const pcm = toPcm16(audio, activeContext.sampleRate, 16000);
         if (pcm.byteLength) {
           try { connection.sendMedia(pcm); }
           catch (cause) {
@@ -195,7 +197,7 @@ export function useDeepgramRecognition(language: string, deviceId = '') {
       };
       source.connect(processor);
       processor.connect(silentGain);
-      silentGain.connect(context.destination);
+      silentGain.connect(activeContext.destination);
     } catch (cause) {
       if (generation !== generationRef.current) return;
       runningRef.current = false;
