@@ -160,7 +160,6 @@ export function StudioPage() {
       if (sessionCredentials) await stopOverlaySession(sessionCredentials).catch(() => undefined);
       const credentials = await createOverlaySession(settings);
       setSessionCredentials(credentials);
-      const url = createOverlayUrl(credentials);
       const savedPersistently = saveCredentials(credentials);
       syncSignatureRef.current = '';
       setOverlaySyncState('idle');
