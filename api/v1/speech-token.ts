@@ -36,11 +36,18 @@ export default {
         body: JSON.stringify({ ttl_seconds: 60 }),
         cache: 'no-store',
       });
-      const data = await response.json().catch(() => ({})) as { access_token?: string; expires_in?: number };
+      const data = await response.json().catch(() => ({})) as { access_token?: string; expires_in?: number; err_code?: string; err_msg?: string; message?: string };
       if (!response.ok || !data.access_token) {
+        const providerMessage = (data.err_msg || data.message || '').trim().slice(0, 180);
+        console.error('[VoiceCaption] Deepgram token request failed:', {
+          status: response.status,
+          code: data.err_code || 'unknown',
+          message: providerMessage || 'No provider error message returned.',
+        });
+        const detail = providerMessage ? ` Deepgram says: ${providerMessage}` : '';
         return json({ error: response.status === 403
-          ? 'Deepgram rejected the server key. Use an API key with Member permissions or higher.'
-          : 'Could not obtain a temporary Deepgram access token. Check the server API key and provider account.' }, 502);
+          ? `Deepgram rejected the server key. Use an API key with Member permissions or higher.${detail}`
+          : `Deepgram token request failed (HTTP ${response.status}). Check the production DEEPGRAM_API_KEY and project permissions.${detail}` }, 502);
       }
       return json({ accessToken: data.access_token, expiresIn: data.expires_in ?? 60 });
     } catch {
