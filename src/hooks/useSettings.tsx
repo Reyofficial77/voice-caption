@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
 import { DEFAULT_SETTINGS, type SubtitleSettings } from '../lib/types';
 import { usePersistentState } from './usePersistentState';
 
@@ -12,6 +12,12 @@ const SettingsContext = createContext<SettingsContextValue | null>(null);
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const [storedSettings, setSettings] = usePersistentState<SubtitleSettings>('voicecaption.settings.v1', DEFAULT_SETTINGS);
   const settings = { ...DEFAULT_SETTINGS, ...storedSettings };
+  useEffect(() => {
+    const upgrades: Partial<SubtitleSettings> = {};
+    if (storedSettings.fontSize === 48) upgrades.fontSize = 64;
+    if (storedSettings.disappearanceDelayMs === 2000) upgrades.disappearanceDelayMs = 3500;
+    if (Object.keys(upgrades).length) setSettings((current) => ({ ...DEFAULT_SETTINGS, ...current, ...upgrades }));
+  }, [storedSettings.fontSize, storedSettings.disappearanceDelayMs, setSettings]);
   const value = useMemo<SettingsContextValue>(() => ({
     settings,
     updateSettings: (patch) => setSettings((current) => ({ ...DEFAULT_SETTINGS, ...current, ...patch })),
