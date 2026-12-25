@@ -34,7 +34,7 @@ export function OverlayPage() {
     let timer = 0;
     let terminated = false;
     const refresh = async () => {
-      let nextDelay = 900;
+      let nextDelay = 350;
       try {
         const result = await getOverlaySnapshot(token);
         if (!active) return;
@@ -61,7 +61,7 @@ export function OverlayPage() {
   return (
     <main className="obs-overlay-page">
       <SubtitleDisplay line={snapshot.active ? snapshot.line : null} settings={settings} transparent forceVisible={snapshot.active} />
-      {showDebug && error && <div className="overlay-debug">Overlay session unavailable. Check the URL or whether the session was stopped.</div>}
+      {showDebug && <div className="overlay-debug">{error ? 'Overlay API unavailable; retrying.' : `API connected · ${snapshot.active ? 'LIVE' : 'WAITING'} · ${snapshot.line?.words.length ?? 0} words · updated ${snapshot.updatedAt ? new Date(snapshot.updatedAt).toLocaleTimeString() : 'never'}`}</div>}
     </main>
   );
 }
