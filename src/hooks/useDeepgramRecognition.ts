@@ -112,6 +112,7 @@ export function useDeepgramRecognition(language: string, deviceId = '') {
       const connection = await client.listen.v1.connect({
         model: 'nova-3',
         language: languageCode(language),
+        diarize_model: 'latest',
         encoding: 'linear16',
         sample_rate: 16000,
         channels: 1,
@@ -132,6 +133,7 @@ export function useDeepgramRecognition(language: string, deviceId = '') {
           text: word.punctuated_word || word.word || '',
           startAt: sessionStart + word.start * 1000,
           endAt: sessionStart + word.end * 1000,
+          ...(typeof word.speaker === 'number' ? { speaker: word.speaker } : {}),
         })).filter((word) => word.text.length > 0);
         if (!words.length) {
           const text = alternative.transcript.trim().split(/\s+/u);
@@ -141,6 +143,11 @@ export function useDeepgramRecognition(language: string, deviceId = '') {
             startAt: now - duration + (duration * index) / text.length,
             endAt: now - duration + (duration * (index + 1)) / text.length,
           }));
+        }
+        const latestEnd = words[words.length - 1]?.endAt;
+        if (typeof latestEnd === 'number') {
+          const shift = now - latestEnd;
+          words.forEach((word) => { word.startAt += shift; word.endAt += shift; });
         }
         const startedAt = words[0]?.startAt ?? now;
         setLine({
