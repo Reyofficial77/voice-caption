@@ -17,7 +17,12 @@ export function estimateWordTimings(text: string, startAt: number, endAt: number
 
 export function activeWordIndex(words: SubtitleWord[], now: number): number {
   if (!words.length) return -1;
-  return words.findIndex((word) => now >= word.startAt && now < word.endAt);
+  const active = words.findIndex((word) => now >= word.startAt && now < word.endAt);
+  if (active >= 0) return active;
+  // Provider timestamps can arrive slightly behind the local clock. Keep the
+  // nearest word highlighted instead of dropping the highlight entirely.
+  const next = words.findIndex((word) => now < word.startAt);
+  return next === 0 ? 0 : next < 0 ? words.length - 1 : next - 1;
 }
 
 export function isLineVisible(
