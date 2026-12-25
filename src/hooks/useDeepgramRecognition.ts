@@ -53,15 +53,29 @@ export function useDeepgramRecognition(language: string, deviceId = '') {
     setError(null);
     setLine(null);
 
+    let stream: MediaStream | null = null;
+    let audioContext: AudioContext | null = null;
+    let source: MediaStreamAudioSourceNode | null = null;
+    let processor: ScriptProcessorNode | null = null;
+    let silentGain: GainNode | null = null;
+    let socketOpen = false;
+    let closeConnection: (() => void) | null = null;
+    const cleanup = () => {
+      socketOpen = false;
+      if (processor) {
+        processor.onaudioprocess = null;
+        try { processor.disconnect(); } catch { /* Already disconnected. */ }
+      }
+      if (source) { try { source.disconnect(); } catch { /* Already disconnected. */ } }
+      if (silentGain) { try { silentGain.disconnect(); } catch { /* Already disconnected. */ } }
+      stream?.getTracks().forEach((track) => track.stop());
+      if (audioContext && audioContext.state !== 'closed') void audioContext.close();
+      try { closeConnection?.(); } catch { /* Socket may already be closed. */ }
+    };
+    cleanupRef.current = cleanup;
+
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('Microphone capture requires HTTPS and a browser with MediaDevices support.');
-      const tokenResponse = await fetch('/api/v1/speech-token', { method: 'POST', cache: 'no-store' });
-      const tokenData = await tokenResponse.json().catch(() => ({})) as TokenResponse;
-      if (!tokenResponse.ok || !tokenData.accessToken) {
-        throw new Error(tokenData.error || 'Cloud speech fallback is not configured. The deployment owner must add DEEPGRAM_API_KEY to the server environment.');
-      }
-      if (generation !== generationRef.current) return;
-
       const audioConstraints: MediaTrackConstraints = {
         channelCount: 1,
         echoCancellation: true,
@@ -69,21 +83,32 @@ export function useDeepgramRecognition(language: string, deviceId = '') {
         autoGainControl: true,
         ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
       };
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: false });
-      if (generation !== generationRef.current) {
-        stream.getTracks().forEach((track) => track.stop());
-        return;
-      }
 
-      const context = new AudioContext({ latencyHint: 'interactive' });
-      await context.resume();
-      if (generation !== generationRef.current) {
-        stream.getTracks().forEach((track) => track.stop());
-        await context.close();
-        return;
-      }
+      // Begin microphone permission and AudioContext resume before awaiting the token request.
+      // This preserves browser user activation when Deepgram is started from the Studio button.
+      audioContext = new AudioContext({ latencyHint: 'interactive' });
+      const resumePromise = audioContext.resume();
+      const tokenPromise = (async () => {
+        const response = await fetch('/api/v1/speech-token', { method: 'POST', cache: 'no-store' });
+        const data = await response.json().catch(() => ({})) as TokenResponse;
+        if (!response.ok || !data.accessToken) {
+          throw new Error(data.error || 'Deepgram could not authorize this streaming session. Check DEEPGRAM_API_KEY in Vercel.');
+        }
+        return data.accessToken;
+      })();
+      const streamPromise = navigator.mediaDevices.getUserMedia({ audio: audioConstraints, video: false }).then((media) => {
+        stream = media;
+        if (generation !== generationRef.current || !runningRef.current) media.getTracks().forEach((track) => track.stop());
+        return media;
+      });
 
-      const client = new DeepgramClient({ accessToken: tokenData.accessToken });
+      const [accessToken, media] = await Promise.all([tokenPromise, streamPromise]) as [string, MediaStream];
+      await resumePromise;
+      stream = media;
+      if (generation !== generationRef.current) { cleanup(); return; }
+      if (!audioContext || audioContext.state !== 'running') throw new Error('The browser suspended the microphone audio context. Allow audio playback for this site and start the session again.');
+
+      const client = new DeepgramClient({ accessToken });
       const connection = await client.listen.v1.connect({
         model: 'nova-3',
         language: languageCode(language),
@@ -95,25 +120,7 @@ export function useDeepgramRecognition(language: string, deviceId = '') {
         smart_format: 'true',
         utterance_end_ms: 1000,
       });
-
-      let source: MediaStreamAudioSourceNode | null = null;
-      let processor: ScriptProcessorNode | null = null;
-      let silentGain: GainNode | null = null;
-      let socketOpen = false;
-      const cleanup = () => {
-        socketOpen = false;
-        if (processor) {
-          processor.onaudioprocess = null;
-          try { processor.disconnect(); } catch { /* Already disconnected. */ }
-        }
-        if (source) { try { source.disconnect(); } catch { /* Already disconnected. */ } }
-        if (silentGain) { try { silentGain.disconnect(); } catch { /* Already disconnected. */ } }
-        stream.getTracks().forEach((track) => track.stop());
-        if (context.state !== 'closed') void context.close();
-        try { connection.close(); } catch { /* Socket may already be closed. */ }
-      };
-      cleanupRef.current = cleanup;
-
+      closeConnection = () => connection.close();
       connection.on('message', (message) => {
         if (message.type !== 'Results') return;
         const alternative = message.channel?.alternatives?.[0];
@@ -161,23 +168,30 @@ export function useDeepgramRecognition(language: string, deviceId = '') {
 
       connection.connect();
       await connection.waitForOpen();
-      if (generation !== generationRef.current) {
-        cleanup();
-        return;
-      }
+      if (generation !== generationRef.current) { cleanup(); return; }
       socketOpen = true;
       sessionStartedAtRef.current = Date.now();
       setStatus('listening');
 
-      source = context.createMediaStreamSource(stream);
-      processor = context.createScriptProcessor(4096, 1, 1);
-      silentGain = context.createGain();
+      if (!audioContext || !stream) throw new Error('Microphone audio stream is unavailable.');
+      source = audioContext.createMediaStreamSource(stream);
+      processor = audioContext.createScriptProcessor(4096, 1, 1);
+      silentGain = audioContext.createGain();
       silentGain.gain.value = 0;
       processor.onaudioprocess = (event) => {
         if (!socketOpen || !runningRef.current) return;
         const audio = event.inputBuffer.getChannelData(0);
         const pcm = toPcm16(audio, context.sampleRate, 16000);
-        if (pcm.byteLength) connection.sendMedia(pcm);
+        if (pcm.byteLength) {
+          try { connection.sendMedia(pcm); }
+          catch (cause) {
+            runningRef.current = false;
+            cleanup();
+            cleanupRef.current = () => undefined;
+            setStatus('error');
+            setError(cause instanceof Error ? `Deepgram could not receive microphone audio: ${cause.message}` : 'Deepgram could not receive microphone audio.');
+          }
+        }
       };
       source.connect(processor);
       processor.connect(silentGain);
@@ -185,7 +199,7 @@ export function useDeepgramRecognition(language: string, deviceId = '') {
     } catch (cause) {
       if (generation !== generationRef.current) return;
       runningRef.current = false;
-      cleanupRef.current();
+      cleanup();
       cleanupRef.current = () => undefined;
       setStatus('error');
       const message = cause instanceof Error ? cause.message : 'Could not start cloud speech recognition.';
