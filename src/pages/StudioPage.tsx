@@ -113,6 +113,7 @@ export function StudioPage() {
   const [running, setRunning] = useState(false);
   const [paused, setPaused] = useState(false);
   const [sessionCredentials, setSessionCredentials] = useState<SessionCredentials | null>(() => readSavedCredentials());
+  const [isRestoringCredentials, setIsRestoringCredentials] = useState(true);
   const overlayUrl = sessionCredentials ? createOverlayUrl(sessionCredentials) : '';
   const [notice, setNotice] = useState<{ type: 'error' | 'success' | 'info'; text: string } | null>(null);
   const [isCreatingOverlay, setIsCreatingOverlay] = useState(false);
@@ -197,9 +198,26 @@ export function StudioPage() {
 
   useEffect(() => {
     let mounted = true;
-    const existing = readSavedCredentials();
-    if (existing) void writeIndexedCredentials(existing).catch(() => undefined);
-    else void readIndexedCredentials().then((saved) => { if (mounted && saved) setSessionCredentials(saved); }).catch(() => undefined);
+    const restoreCredentials = async () => {
+      const existing = readSavedCredentials();
+      if (existing) {
+        await writeIndexedCredentials(existing).catch(() => undefined);
+        if (mounted) setIsRestoringCredentials(false);
+        return;
+      }
+      try {
+        const saved = await readIndexedCredentials();
+        if (mounted && saved) {
+          setSessionCredentials(saved);
+          saveCredentials(saved);
+        }
+      } catch {
+        // Keep the create-link action available if browser storage cannot be read.
+      } finally {
+        if (mounted) setIsRestoringCredentials(false);
+      }
+    };
+    void restoreCredentials();
     return () => { mounted = false; };
   }, []);
 
@@ -314,7 +332,7 @@ export function StudioPage() {
           <article className="panel overlay-panel">
             <div className="panel-kicker">03 / STREAM OUTPUT</div><h2>OBS overlay</h2><p className="panel-copy">Add a clean, transparent caption layer to your stream.</p>
             <div className="overlay-mini-preview"><div className="mini-checker" /><div className="mini-caption">Your voice <strong>matters.</strong></div><span className="mini-label">TRANSPARENT PREVIEW</span></div>
-            {overlayUrl ? <div className="overlay-url-block"><span>YOUR OVERLAY URL</span><div className="url-row"><input readOnly value={overlayUrl} aria-label="OBS overlay URL" /><button className="icon-button copy-button" onClick={() => void copyOverlay()} aria-label="Copy overlay URL">{copied ? <Check size={16} /> : <Copy size={16} />}</button></div><button className="button button-primary button-full" onClick={() => void copyOverlay()}>{copied ? <Check size={16} /> : <Copy size={15} />}{copied ? 'Copied' : 'Copy OBS URL'}</button><button className="text-button regenerate-link" onClick={() => void makeOverlay()} disabled={isCreatingOverlay}><RefreshCw size={12} /> Generate a fresh link</button></div> : <button className="button button-primary button-full" onClick={() => void makeOverlay()} disabled={isCreatingOverlay}>{isCreatingOverlay ? <RefreshCw className="spin" size={16} /> : <MonitorPlay size={16} />}{isCreatingOverlay ? 'Creating link…' : 'Create OBS overlay link'}</button>}
+            {isRestoringCredentials ? <button className="button button-primary button-full" disabled><RefreshCw className="spin" size={16} /> Restoring saved OBS link…</button> : overlayUrl ? <div className="overlay-url-block"><span>YOUR OVERLAY URL</span><div className="url-row"><input readOnly value={overlayUrl} aria-label="OBS overlay URL" /><button className="icon-button copy-button" onClick={() => void copyOverlay()} aria-label="Copy overlay URL">{copied ? <Check size={16} /> : <Copy size={16} />}</button></div><button className="button button-primary button-full" onClick={() => void copyOverlay()}>{copied ? <Check size={16} /> : <Copy size={15} />}{copied ? 'Copied' : 'Copy OBS URL'}</button><button className="text-button regenerate-link" onClick={() => void makeOverlay()} disabled={isCreatingOverlay}><RefreshCw size={12} /> Generate a fresh link</button></div> : <button className="button button-primary button-full" onClick={() => void makeOverlay()} disabled={isCreatingOverlay}>{isCreatingOverlay ? <RefreshCw className="spin" size={16} /> : <MonitorPlay size={16} />}{isCreatingOverlay ? 'Creating link…' : 'Create OBS overlay link'}</button>}
             <div className="overlay-expiry"><CircleHelp size={14} /><span>Links stay active until stopped or replaced. Neon is required for cross-context OBS sync.</span></div>
             <a className="panel-text-link" href="https://obsproject.com/kb/browser-source" target="_blank" rel="noreferrer">OBS Browser Source guide <ExternalLink size={13} /></a>
           </article>
