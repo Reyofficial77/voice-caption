@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, ArrowDownToLine, Check, CircleHelp, Copy, ExternalLink, Headphones, Mic, MonitorPlay, Pause, Play, RefreshCw, Settings2, ShieldAlert, Sparkles, Square, Volume2, Waves, X } from 'lucide-react';
 import { SubtitleDisplay } from '../components/SubtitleDisplay';
 import { useAudioMonitor } from '../hooks/useAudioMonitor';
@@ -6,13 +6,13 @@ import { useSettings } from '../hooks/useSettings';
 import { useSpeechRecognition } from '../hooks/useSpeechRecognition';
 import { createOverlaySession, stopOverlaySession, updateOverlaySession } from '../lib/api';
 import { isLineVisible } from '../lib/timing';
-import { LANGUAGES, type OverlaySnapshot, type SessionCredentials } from '../lib/types';
+import { LANGUAGES, type OverlaySnapshot, type SessionCredentials, type SubtitleSettings } from '../lib/types';
 
 const CREDENTIALS_KEY = 'voicecaption.overlay.credentials.v1';
 
 type PendingOverlaySync = {
   credentials: SessionCredentials;
-  settings: typeof import('../lib/types').DEFAULT_SETTINGS;
+  settings: SubtitleSettings;
   snapshot: OverlaySnapshot;
 };
 
@@ -92,12 +92,6 @@ export function StudioPage() {
       syncBusyRef.current = false;
     })();
   }, []);
-  const latestSnapshot = useMemo<OverlaySnapshot>(() => ({
-    line: speech.line,
-    active: running && !paused && isLineVisible(speech.line, Date.now(), settings.disappearanceDelayMs),
-    updatedAt: Date.now(),
-  }), [speech.line, running, paused, settings.disappearanceDelayMs]);
-
   const startSession = async () => {
     setNotice(null);
     speech.start();
