@@ -3,7 +3,7 @@ export type SpeechStatus = 'idle' | 'listening' | 'paused' | 'error' | 'unsuppor
 export type TimingQuality = 'estimated' | 'provider';
 export type SubtitleAnimation = 'none' | 'fade' | 'fade-up' | 'fade-down' | 'slide-up' | 'slide-down' | 'slide-left' | 'slide-right' | 'zoom' | 'pop' | 'flip' | 'blur' | 'bounce';
 export type SubtitleEasing = 'linear' | 'ease' | 'ease-in' | 'ease-out' | 'ease-in-out' | 'ease-out-in';
-export type SubtitleWord = { text: string; startAt: number; endAt: number };
+export type SubtitleWord = { text: string; startAt: number; endAt: number; speaker?: number };
 export type SubtitleLine = {
   words: SubtitleWord[];
   startedAt: number;
