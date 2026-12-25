@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowDownToLine, Check, CircleHelp, Copy, ExternalLink, Headphones, Mic, MonitorPlay, Pause, Play, RefreshCw, Settings2, ShieldAlert, Sparkles, Square, Volume2, Waves, X } from 'lucide-react';
 import { SubtitleDisplay } from '../components/SubtitleDisplay';
 import { useAudioMonitor } from '../hooks/useAudioMonitor';
@@ -9,6 +9,12 @@ import { isLineVisible } from '../lib/timing';
 import { LANGUAGES, type OverlaySnapshot, type SessionCredentials } from '../lib/types';
 
 const CREDENTIALS_KEY = 'voicecaption.overlay.credentials.v1';
+
+type PendingOverlaySync = {
+  credentials: SessionCredentials;
+  settings: typeof import('../lib/types').DEFAULT_SETTINGS;
+  snapshot: OverlaySnapshot;
+};
 
 function readSavedCredentials(): SessionCredentials | null {
   try {
@@ -55,9 +61,37 @@ export function StudioPage() {
   const [notice, setNotice] = useState<{ type: 'error' | 'success' | 'info'; text: string } | null>(null);
   const [isCreatingOverlay, setIsCreatingOverlay] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [overlaySyncState, setOverlaySyncState] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
   const audio = useAudioMonitor();
   const speech = useSpeechRecognition(settings.recognitionLanguage, audio.selectedDeviceId);
-  const updateTimerRef = useRef<number | null>(null);
+  const syncPendingRef = useRef<PendingOverlaySync | null>(null);
+  const syncBusyRef = useRef(false);
+  const syncSignatureRef = useRef('');
+  const syncRetryAtRef = useRef(0);
+  const liveStateRef = useRef({ line: speech.line, running, paused, settings });
+  liveStateRef.current = { line: speech.line, running, paused, settings };
+  const queueOverlaySync = useCallback((credentials: SessionCredentials, nextSettings: typeof settings, snapshot: OverlaySnapshot) => {
+    syncPendingRef.current = { credentials, settings: nextSettings, snapshot };
+    if (syncBusyRef.current) return;
+    syncBusyRef.current = true;
+    void (async () => {
+      while (syncPendingRef.current) {
+        const pending = syncPendingRef.current;
+        syncPendingRef.current = null;
+        setOverlaySyncState('syncing');
+        try {
+          await updateOverlaySession(pending.credentials, pending.settings, pending.snapshot);
+          setOverlaySyncState('synced');
+        } catch (cause) {
+          syncSignatureRef.current = '';
+          syncRetryAtRef.current = Date.now() + 2000;
+          setOverlaySyncState('error');
+          setNotice({ type: 'error', text: cause instanceof Error ? `OBS overlay sync failed: ${cause.message}` : 'OBS overlay sync failed. Check the database connection.' });
+        }
+      }
+      syncBusyRef.current = false;
+    })();
+  }, []);
   const latestSnapshot = useMemo<OverlaySnapshot>(() => ({
     line: speech.line,
     active: running && !paused && isLineVisible(speech.line, Date.now(), settings.disappearanceDelayMs),
@@ -79,7 +113,6 @@ export function StudioPage() {
   const pauseSession = () => {
     speech.stop();
     audio.stop();
-    if (sessionCredentials) void updateOverlaySession(sessionCredentials, settings, { line: null, active: false, updatedAt: Date.now() }).catch(() => undefined);
     setPaused(true);
     setNotice({ type: 'info', text: 'Session paused. Resume to continue listening.' });
   };
@@ -105,6 +138,8 @@ export function StudioPage() {
     }
     setSessionCredentials(null);
     setOverlayUrl('');
+    setOverlaySyncState('idle');
+    syncSignatureRef.current = '';
     removeSavedCredentials();
     setNotice({ type: 'info', text: 'Session ended. Your microphone has been released.' });
   };
@@ -119,7 +154,8 @@ export function StudioPage() {
       const url = createOverlayUrl(credentials);
       setOverlayUrl(url);
       const savedPersistently = saveCredentials(credentials);
-      await updateOverlaySession(credentials, settings, latestSnapshot);
+      syncSignatureRef.current = '';
+      setOverlaySyncState('idle');
       setNotice({ type: 'success', text: savedPersistently ? 'OBS overlay link created and saved on this browser. It stays active until you stop or replace it.' : 'OBS overlay link created, but persistent browser storage is blocked. Keep this tab open and copy the URL.' });
     } catch (cause) {
       setNotice({ type: 'error', text: cause instanceof Error ? cause.message : 'Could not create the OBS overlay. Check Neon setup.' });
@@ -129,17 +165,21 @@ export function StudioPage() {
   };
 
   useEffect(() => {
-    if (!sessionCredentials || !running || paused) return;
-    if (updateTimerRef.current !== null) window.clearTimeout(updateTimerRef.current);
-    updateTimerRef.current = window.setTimeout(() => {
-      void updateOverlaySession(sessionCredentials, settings, latestSnapshot).catch((cause: unknown) => {
-        setNotice({ type: 'error', text: cause instanceof Error ? cause.message : 'Overlay sync failed. Check your connection.' });
-      });
-    }, 500);
-    return () => {
-      if (updateTimerRef.current !== null) window.clearTimeout(updateTimerRef.current);
+    if (!sessionCredentials) return;
+    const publishLatestSnapshot = () => {
+      if (Date.now() < syncRetryAtRef.current) return;
+      const current = liveStateRef.current;
+      const active = current.running && !current.paused && isLineVisible(current.line, Date.now(), current.settings.disappearanceDelayMs);
+      const snapshot: OverlaySnapshot = { line: active ? current.line : null, active, updatedAt: Date.now() };
+      const signature = JSON.stringify({ settings: current.settings, line: snapshot.line, active: snapshot.active });
+      if (signature === syncSignatureRef.current) return;
+      syncSignatureRef.current = signature;
+      queueOverlaySync(sessionCredentials, current.settings, snapshot);
     };
-  }, [sessionCredentials, running, paused, settings, latestSnapshot]);
+    publishLatestSnapshot();
+    const timer = window.setInterval(publishLatestSnapshot, 200);
+    return () => window.clearInterval(timer);
+  }, [sessionCredentials, queueOverlaySync]);
 
   useEffect(() => {
     if (speech.status === 'error') {
@@ -222,7 +262,7 @@ export function StudioPage() {
             <div className="health-row"><span className="health-icon"><Mic size={15} /></span><div><strong>Microphone meter</strong><small>{audio.isCapturing ? 'Connected' : 'Not active'}</small></div><span className={`health-state ${audio.isCapturing ? 'health-ok' : ''}`}>{audio.isCapturing ? 'READY' : 'IDLE'}</span></div>
             <div className="health-row"><span className="health-icon"><Headphones size={15} /></span><div><strong>Speech recognition</strong><small>{speech.engine === 'deepgram' ? 'Deepgram streaming engine' : speech.supported ? 'Browser API detected' : 'Cloud fallback available'}</small></div><span className={`health-state ${speech.supported ? 'health-ok' : 'health-warn'}`}>{speech.status === 'listening' || speech.supported ? 'READY' : 'CHECK'}</span></div>
             <div className="health-row"><span className="health-icon"><ShieldAlert size={15} /></span><div><strong>Speaker verification</strong><small>No model/provider configured</small></div><span className="health-state health-warn">OFF</span></div>
-            <div className="health-row"><span className="health-icon"><MonitorPlay size={15} /></span><div><strong>OBS connection</strong><small>{sessionCredentials ? 'Overlay session created' : 'Not connected'}</small></div><span className={`health-state ${sessionCredentials ? 'health-ok' : ''}`}>{sessionCredentials ? 'READY' : 'IDLE'}</span></div>
+            <div className="health-row"><span className="health-icon"><MonitorPlay size={15} /></span><div><strong>OBS connection</strong><small>{!sessionCredentials ? 'Not connected' : overlaySyncState === 'syncing' ? 'Sending latest captions…' : overlaySyncState === 'error' ? 'Overlay update failed' : overlaySyncState === 'synced' ? 'Captions synced to OBS' : 'Overlay session created'}</small></div><span className={`health-state ${overlaySyncState === 'synced' ? 'health-ok' : overlaySyncState === 'error' ? 'health-warn' : ''}`}>{!sessionCredentials ? 'IDLE' : overlaySyncState === 'error' ? 'ERROR' : overlaySyncState === 'synced' ? 'SYNCED' : 'WAIT'}</span></div>
             <a className="panel-text-link" href="/overlay-editor">Customize subtitle appearance <ArrowDownToLine size={13} /></a>
           </article>
         </aside>
