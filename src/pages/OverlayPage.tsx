@@ -34,7 +34,7 @@ export function OverlayPage() {
     let timer = 0;
     let terminated = false;
     const refresh = async () => {
-      let nextDelay = 350;
+      let nextDelay = 150;
       try {
         const result = await getOverlaySnapshot(token);
         if (!active) return;
