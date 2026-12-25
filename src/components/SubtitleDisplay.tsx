@@ -25,6 +25,8 @@ export function SubtitleDisplay({ line, settings, forceVisible, transparent = fa
   const previousStartedAt = useRef<number | null>(null);
   const previousReplayKey = useRef(replayKey);
 
+  const visible = forceVisible ?? isLineVisible(line, now, settings.disappearanceDelayMs);
+
   useEffect(() => {
     if (!rendered || !visible) { setNow(Date.now()); return; }
     let frame = 0;
@@ -35,8 +37,6 @@ export function SubtitleDisplay({ line, settings, forceVisible, transparent = fa
     frame = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(frame);
   }, [rendered, visible]);
-
-  const visible = forceVisible ?? isLineVisible(line, now, settings.disappearanceDelayMs);
 
   useEffect(() => {
     if (visible && line) setDisplayLine(line);
