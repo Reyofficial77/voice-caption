@@ -16,26 +16,45 @@ type PendingOverlaySync = {
   snapshot: OverlaySnapshot;
 };
 
-function readSavedCredentials(): SessionCredentials | null {
+function readCredentialsFromStorage(storageName: 'localStorage' | 'sessionStorage'): SessionCredentials | null {
   try {
-    const raw = localStorage.getItem(CREDENTIALS_KEY) ?? sessionStorage.getItem(CREDENTIALS_KEY);
+    const storage = window[storageName];
+    const raw = storage.getItem(CREDENTIALS_KEY);
     if (!raw) return null;
     const value: unknown = JSON.parse(raw);
     if (!value || typeof value !== 'object') return null;
     const credentials = value as Partial<SessionCredentials>;
-    if (typeof credentials.sessionId !== 'string' || typeof credentials.writeToken !== 'string' || typeof credentials.overlayToken !== 'string') return null;
-    try { localStorage.setItem(CREDENTIALS_KEY, JSON.stringify(credentials)); } catch { /* Keep the sessionStorage copy when persistent storage is blocked. */ }
+    if (![credentials.sessionId, credentials.writeToken, credentials.overlayToken].every((part) => typeof part === 'string' && part.length > 0)) return null;
     return credentials as SessionCredentials;
-  } catch { return null; }
+  } catch {
+    // A browser may block one storage API while allowing the other.
+    return null;
+  }
+}
+
+function readSavedCredentials(): SessionCredentials | null {
+  const persistent = readCredentialsFromStorage('localStorage');
+  const temporary = persistent ? null : readCredentialsFromStorage('sessionStorage');
+  const saved = persistent ?? temporary;
+  if (saved && !persistent) {
+    try { window.localStorage.setItem(CREDENTIALS_KEY, JSON.stringify(saved)); } catch { /* Session storage remains the fallback. */ }
+  }
+  return saved;
 }
 
 function saveCredentials(credentials: SessionCredentials): boolean {
+  const serialized = JSON.stringify(credentials);
   try {
-    localStorage.setItem(CREDENTIALS_KEY, JSON.stringify(credentials));
-    try { sessionStorage.removeItem(CREDENTIALS_KEY); } catch { /* Ignore migration cleanup failures. */ }
-    return true;
+    window.localStorage.setItem(CREDENTIALS_KEY, serialized);
+    if (window.localStorage.getItem(CREDENTIALS_KEY) === serialized) {
+      try { window.sessionStorage.removeItem(CREDENTIALS_KEY); } catch { /* Ignore migration cleanup failures. */ }
+      return true;
+    }
+  } catch { /* Try session storage when persistent storage is unavailable. */ }
+  try {
+    window.sessionStorage.setItem(CREDENTIALS_KEY, serialized);
+    return false;
   } catch {
-    try { sessionStorage.setItem(CREDENTIALS_KEY, JSON.stringify(credentials)); } catch { return false; }
     return false;
   }
 }
@@ -54,10 +73,7 @@ export function StudioPage() {
   const [running, setRunning] = useState(false);
   const [paused, setPaused] = useState(false);
   const [sessionCredentials, setSessionCredentials] = useState<SessionCredentials | null>(() => readSavedCredentials());
-  const [overlayUrl, setOverlayUrl] = useState<string>(() => {
-    const saved = readSavedCredentials();
-    return saved ? createOverlayUrl(saved) : '';
-  });
+  const overlayUrl = sessionCredentials ? createOverlayUrl(sessionCredentials) : '';
   const [notice, setNotice] = useState<{ type: 'error' | 'success' | 'info'; text: string } | null>(null);
   const [isCreatingOverlay, setIsCreatingOverlay] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -131,7 +147,6 @@ export function StudioPage() {
       try { await stopOverlaySession(sessionCredentials); } catch { /* A previously stopped overlay session can be ignored. */ }
     }
     setSessionCredentials(null);
-    setOverlayUrl('');
     setOverlaySyncState('idle');
     syncSignatureRef.current = '';
     removeSavedCredentials();
@@ -146,11 +161,10 @@ export function StudioPage() {
       const credentials = await createOverlaySession(settings);
       setSessionCredentials(credentials);
       const url = createOverlayUrl(credentials);
-      setOverlayUrl(url);
       const savedPersistently = saveCredentials(credentials);
       syncSignatureRef.current = '';
       setOverlaySyncState('idle');
-      setNotice({ type: 'success', text: savedPersistently ? 'OBS overlay link created and saved on this browser. It stays active until you stop or replace it.' : 'OBS overlay link created, but persistent browser storage is blocked. Keep this tab open and copy the URL.' });
+      setNotice({ type: 'success', text: savedPersistently ? 'OBS overlay link saved on this browser. It stays active until you stop or replace it.' : 'OBS overlay link saved for this tab. Persistent browser storage is blocked, so copy the URL before closing the browser.' });
     } catch (cause) {
       setNotice({ type: 'error', text: cause instanceof Error ? cause.message : 'Could not create the OBS overlay. Check Neon setup.' });
     } finally {
