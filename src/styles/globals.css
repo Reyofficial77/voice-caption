@@ -553,7 +553,7 @@ input[type="range"], .toggle-row input { accent-color: var(--accent-strong); }
 
 /* Subtitle font size is based on a 1920px canvas and remains readable on smaller previews. */
 .subtitle-stage { container-type: inline-size; }
-.subtitle-copy { font-size: clamp(20px, var(--subtitle-responsive-size), var(--subtitle-base-size)); }
+.subtitle-copy { font-size: clamp(32px, var(--subtitle-responsive-size), var(--subtitle-base-size)); }
 
 @media (max-width: 600px) {
   .wrap-wide { width: min(100% - 32px, 1160px); }
