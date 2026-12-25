@@ -216,8 +216,9 @@ export function useSpeechRecognition(language: string, deviceId = ''): SpeechRec
     if (shouldRunRef.current) return;
     shouldRunRef.current = true;
     setError(null);
-    if (!browserSpeechAdapter.isSupported()) {
-      setSupported(false);
+    const isBrave = Boolean((navigator as Navigator & { brave?: unknown }).brave);
+    if (isBrave || !browserSpeechAdapter.isSupported()) {
+      setSupported(browserSpeechAdapter.isSupported());
       beginDeepgram();
       return;
     }
