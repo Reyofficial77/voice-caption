@@ -102,8 +102,8 @@ export function useDeepgramRecognition(language: string, deviceId = '') {
         return media;
       });
 
-      const [accessToken, media] = await Promise.all([tokenPromise, streamPromise]) as [string, MediaStream];
-      await resumePromise;
+      const [accessToken, media] = await Promise.all([tokenPromise, streamPromise, resumePromise])
+        .then(([token, captured]) => [token, captured] as [string, MediaStream]);
       stream = media;
       if (generation !== generationRef.current) { cleanup(); return; }
       if (!audioContext || audioContext.state !== 'running') throw new Error('The browser suspended the microphone audio context. Allow audio playback for this site and start the session again.');
