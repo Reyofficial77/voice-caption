@@ -64,6 +64,37 @@ function removeSavedCredentials(): void {
   try { sessionStorage.removeItem(CREDENTIALS_KEY); } catch { /* Storage may be unavailable. */ }
 }
 
+const CREDENTIALS_DB = 'voicecaption-browser';
+const CREDENTIALS_STORE = 'session';
+function openCredentialsDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (!('indexedDB' in window)) { reject(new Error('IndexedDB unavailable')); return; }
+    const request = window.indexedDB.open(CREDENTIALS_DB, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(CREDENTIALS_STORE);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error('Could not open browser storage.'));
+  });
+}
+async function readIndexedCredentials(): Promise<SessionCredentials | null> {
+  const db = await openCredentialsDb();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction(CREDENTIALS_STORE, 'readonly').objectStore(CREDENTIALS_STORE).get(CREDENTIALS_KEY);
+    request.onsuccess = () => {
+      const value = request.result as Partial<SessionCredentials> | undefined;
+      db.close();
+      resolve(value && [value.sessionId, value.writeToken, value.overlayToken].every((part) => typeof part === 'string' && part.length > 0) ? value as SessionCredentials : null);
+    };
+    request.onerror = () => { db.close(); reject(request.error ?? new Error('Could not read saved OBS credentials.')); };
+  });
+}
+async function writeIndexedCredentials(credentials: SessionCredentials): Promise<void> {
+  const db = await openCredentialsDb();
+  return new Promise((resolve, reject) => {
+    const request = db.transaction(CREDENTIALS_STORE, 'readwrite').objectStore(CREDENTIALS_STORE).put(credentials, CREDENTIALS_KEY);
+    request.onsuccess = () => { db.close(); resolve(); };
+    request.onerror = () => { db.close(); reject(request.error ?? new Error('Could not save OBS credentials.')); };
+  });
+}
 function createOverlayUrl(credentials: SessionCredentials): string {
   return `${window.location.origin}/overlay/${credentials.overlayToken}`;
 }
@@ -154,6 +185,14 @@ export function StudioPage() {
     setNotice({ type: 'info', text: 'Session ended. Your microphone has been released.' });
   };
 
+  useEffect(() => {
+    let mounted = true;
+    const existing = readSavedCredentials();
+    if (existing) void writeIndexedCredentials(existing).catch(() => undefined);
+    else void readIndexedCredentials().then((saved) => { if (mounted && saved) setSessionCredentials(saved); }).catch(() => undefined);
+    return () => { mounted = false; };
+  }, []);
+
   const makeOverlay = async () => {
     setIsCreatingOverlay(true);
     setNotice(null);
@@ -162,9 +201,10 @@ export function StudioPage() {
       const credentials = await createOverlaySession(settings);
       setSessionCredentials(credentials);
       const savedPersistently = saveCredentials(credentials);
+      const indexedSaved = await writeIndexedCredentials(credentials).then(() => true).catch(() => false);
       syncSignatureRef.current = '';
       setOverlaySyncState('idle');
-      setNotice({ type: 'success', text: savedPersistently ? 'OBS overlay link saved on this browser. It stays active until you stop or replace it.' : 'OBS overlay link saved for this tab. Persistent browser storage is blocked, so copy the URL before closing the browser.' });
+      setNotice({ type: 'success', text: (savedPersistently || indexedSaved) ? 'OBS overlay link saved in persistent browser storage. It stays active until you stop or replace it.' : 'Persistent browser storage is blocked. Copy the URL before closing this tab.' });
     } catch (cause) {
       setNotice({ type: 'error', text: cause instanceof Error ? cause.message : 'Could not create the OBS overlay. Check Neon setup.' });
     } finally {
