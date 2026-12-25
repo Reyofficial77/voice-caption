@@ -59,7 +59,7 @@ export const LANGUAGES: LanguageOption[] = [
 
 export const DEFAULT_SETTINGS: SubtitleSettings = {
   fontFamily: 'Segoe UI, Arial, sans-serif',
-  fontSize: 48,
+  fontSize: 64,
   fontWeight: 800,
   textColor: '#FFFFFF',
   highlightColor: '#F5D547',
@@ -71,7 +71,7 @@ export const DEFAULT_SETTINGS: SubtitleSettings = {
   widthPercent: 82,
   maxLines: 2,
   backgroundOpacity: 0,
-  disappearanceDelayMs: 2000,
+  disappearanceDelayMs: 3500,
   entranceAnimation: 'fade-up',
   exitAnimation: 'fade',
   animationEasing: 'ease-out-in',
