@@ -26,9 +26,15 @@ export function SubtitleDisplay({ line, settings, forceVisible, transparent = fa
   const previousReplayKey = useRef(replayKey);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 55);
-    return () => window.clearInterval(timer);
-  }, []);
+    if (!rendered || !visible) { setNow(Date.now()); return; }
+    let frame = 0;
+    const tick = () => {
+      setNow(Date.now());
+      frame = window.requestAnimationFrame(tick);
+    };
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [rendered, visible]);
 
   const visible = forceVisible ?? isLineVisible(line, now, settings.disappearanceDelayMs);
 
