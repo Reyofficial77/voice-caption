@@ -130,7 +130,7 @@ export function SubtitleDisplay({ line, settings, forceVisible, transparent = fa
   const messageTime = displayLine ? new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(displayLine.startedAt)) : '';
   const fontStyle = {
     fontFamily: settings.fontFamily,
-    fontSize: 'clamp(20px, var(--subtitle-responsive-size), var(--subtitle-base-size))',
+    fontSize: 'clamp(32px, var(--subtitle-responsive-size), var(--subtitle-base-size))',
     fontWeight: settings.fontWeight,
     color: settings.textColor,
     textAlign: settings.alignment,
@@ -145,8 +145,8 @@ export function SubtitleDisplay({ line, settings, forceVisible, transparent = fa
     textShadow: settings.shadow ? `0 2px 12px rgba(0,0,0,.9), 0 1px 3px ${settings.outlineColor}` : 'none',
   };
   const motionStyle = {
-    '--subtitle-base-size': `${settings.fontSize}px`,
-    '--subtitle-responsive-size': `${(settings.fontSize * 100) / 1920}cqw`,
+    '--subtitle-base-size': `${settings.fontSize * 1.25}px`,
+    '--subtitle-responsive-size': `${(settings.fontSize * 125) / 1920}cqw`,
   } as CSSProperties & { '--subtitle-base-size': string; '--subtitle-responsive-size': string };
 
   return (
