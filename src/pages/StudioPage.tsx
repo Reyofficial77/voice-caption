@@ -77,6 +77,7 @@ export function StudioPage() {
   const [notice, setNotice] = useState<{ type: 'error' | 'success' | 'info'; text: string } | null>(null);
   const [isCreatingOverlay, setIsCreatingOverlay] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [selectedSpeaker, setSelectedSpeaker] = useState('all');
   const [overlaySyncState, setOverlaySyncState] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
   const audio = useAudioMonitor();
   const speech = useSpeechRecognition(settings.recognitionLanguage, audio.selectedDeviceId);
@@ -84,8 +85,8 @@ export function StudioPage() {
   const syncBusyRef = useRef(false);
   const syncSignatureRef = useRef('');
   const syncRetryAtRef = useRef(0);
-  const liveStateRef = useRef({ line: speech.line, running, paused, settings });
-  liveStateRef.current = { line: speech.line, running, paused, settings };
+  const liveStateRef = useRef({ line: speech.line, running, paused, settings, selectedSpeaker });
+  liveStateRef.current = { line: speech.line, running, paused, settings, selectedSpeaker };
   const queueOverlaySync = useCallback((credentials: SessionCredentials, nextSettings: typeof settings, snapshot: OverlaySnapshot) => {
     syncPendingRef.current = { credentials, settings: nextSettings, snapshot };
     if (syncBusyRef.current) return;
@@ -176,8 +177,9 @@ export function StudioPage() {
     const publishLatestSnapshot = () => {
       if (Date.now() < syncRetryAtRef.current) return;
       const current = liveStateRef.current;
-      const active = current.running && !current.paused && isLineVisible(current.line, Date.now(), current.settings.disappearanceDelayMs);
-      const snapshot: OverlaySnapshot = { line: active ? current.line : null, active, updatedAt: Date.now() };
+      const selectedLine = current.line && current.selectedSpeaker !== 'all' ? { ...current.line, words: current.line.words.filter((word) => word.speaker === Number(current.selectedSpeaker)) } : current.line;
+      const active = current.running && !current.paused && isLineVisible(selectedLine, Date.now(), current.settings.disappearanceDelayMs);
+      const snapshot: OverlaySnapshot = { line: active ? selectedLine : null, active, updatedAt: Date.now() };
       const signature = JSON.stringify({ settings: current.settings, line: snapshot.line, active: snapshot.active });
       if (signature === syncSignatureRef.current) return;
       syncSignatureRef.current = signature;
@@ -212,7 +214,8 @@ export function StudioPage() {
     }
   };
 
-  const currentLine = speech.line;
+  const currentLine = speech.line && selectedSpeaker !== 'all' ? { ...speech.line, words: speech.line.words.filter((word) => word.speaker === Number(selectedSpeaker)) } : speech.line;
+  const availableSpeakers = [...new Set((speech.line?.words ?? []).map((word) => word.speaker).filter((speaker): speaker is number => typeof speaker === 'number'))].sort((a, b) => a - b);
   const speechLabel = speech.status === 'listening' ? 'Listening' : speech.status === 'unsupported' ? 'Unsupported browser' : speech.status === 'error' ? 'Recognition error' : paused ? 'Paused' : running ? 'Starting' : 'Standby';
 
   return (
@@ -249,6 +252,7 @@ export function StudioPage() {
 
           <article className="panel transcript-panel">
             <div className="panel-heading panel-heading-compact"><div><div className="panel-kicker">02 / LIVE OUTPUT</div><h2>Transcript preview</h2></div><div className={`transcript-badge ${speech.status === 'listening' ? 'badge-live' : ''}`}><span className="status-dot" />{speechLabel}</div></div>
+            {speech.engine === 'deepgram' && availableSpeakers.length > 0 && <label className="field speaker-filter"><span>Caption speaker</span><select value={selectedSpeaker} onChange={(event) => setSelectedSpeaker(event.target.value)}><option value="all">All speakers</option>{availableSpeakers.map((speaker) => <option key={speaker} value={String(speaker)}>Speaker {speaker + 1} (detected)</option>)}</select><small>Choose your voice to hide other detected speakers. Speaker numbers may change between sessions.</small></label>}
             <div className="transcript-canvas">
               {currentLine?.words.length ? <SubtitleDisplay line={currentLine} settings={settings} /> : <div className="transcript-empty"><div className="empty-wave"><i /><i /><i /><i /><i /></div><strong>Your words will appear here</strong><span>Start a live session and begin speaking.</span></div>}
             </div>
@@ -268,7 +272,7 @@ export function StudioPage() {
             <div className="panel-heading panel-heading-compact"><div><div className="panel-kicker">SYSTEM CHECK</div><h2>Session health</h2></div><Settings2 size={17} className="muted-icon" /></div>
             <div className="health-row"><span className="health-icon"><Mic size={15} /></span><div><strong>Microphone meter</strong><small>{audio.isCapturing ? 'Connected' : 'Not active'}</small></div><span className={`health-state ${audio.isCapturing ? 'health-ok' : ''}`}>{audio.isCapturing ? 'READY' : 'IDLE'}</span></div>
             <div className="health-row"><span className="health-icon"><Headphones size={15} /></span><div><strong>Speech recognition</strong><small>{speech.engine === 'deepgram' ? 'Deepgram streaming engine' : speech.supported ? 'Browser API detected' : 'Cloud fallback available'}</small></div><span className={`health-state ${speech.supported ? 'health-ok' : 'health-warn'}`}>{speech.status === 'listening' || speech.supported ? 'READY' : 'CHECK'}</span></div>
-            <div className="health-row"><span className="health-icon"><ShieldAlert size={15} /></span><div><strong>Speaker verification</strong><small>No model/provider configured</small></div><span className="health-state health-warn">OFF</span></div>
+            <div className="health-row"><span className="health-icon"><ShieldAlert size={15} /></span><div><strong>Speaker detection</strong><small>{speech.engine === "deepgram" ? "Deepgram diarization enabled" : "Available with Deepgram streaming"}</small></div><span className={`health-state ${speech.engine === "deepgram" ? "health-ok" : "health-warn"}`}>{speech.engine === "deepgram" ? "ON" : "OFF"}</span></div>
             <div className="health-row"><span className="health-icon"><MonitorPlay size={15} /></span><div><strong>OBS connection</strong><small>{!sessionCredentials ? 'Not connected' : overlaySyncState === 'syncing' ? 'Sending latest captions…' : overlaySyncState === 'error' ? 'Overlay update failed' : overlaySyncState === 'synced' ? 'Captions synced to OBS' : 'Overlay session created'}</small></div><span className={`health-state ${overlaySyncState === 'synced' ? 'health-ok' : overlaySyncState === 'error' ? 'health-warn' : ''}`}>{!sessionCredentials ? 'IDLE' : overlaySyncState === 'error' ? 'ERROR' : overlaySyncState === 'synced' ? 'SYNCED' : 'WAIT'}</span></div>
             <a className="panel-text-link" href="/overlay-editor">Customize subtitle appearance <ArrowDownToLine size={13} /></a>
           </article>
