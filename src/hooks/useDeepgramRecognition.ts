@@ -147,7 +147,7 @@ export function useDeepgramRecognition(language: string, deviceId = '') {
           words,
           startedAt,
           updatedAt: now,
-          isFinal: Boolean(message.speech_final),
+          isFinal: Boolean(message.speech_final || message.is_final),
           timingQuality: providerWords.length ? 'provider' : 'estimated',
         });
       });
