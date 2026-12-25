@@ -72,10 +72,7 @@ export function StudioPage() {
     try {
       await audio.start();
     } catch (cause) {
-      speech.stop();
-      setRunning(false);
-      setPaused(false);
-      setNotice({ type: 'error', text: cause instanceof Error ? cause.message : 'Could not start the microphone.' });
+      setNotice({ type: 'error', text: `Speech recognition is still running, but the audio meter could not start: ${cause instanceof Error ? cause.message : 'Microphone meter unavailable.'}` });
     }
   };
 
@@ -90,12 +87,11 @@ export function StudioPage() {
   const resumeSession = async () => {
     setNotice(null);
     speech.start();
+    setPaused(false);
     try {
       await audio.start();
-      setPaused(false);
     } catch (cause) {
-      speech.stop();
-      setNotice({ type: 'error', text: cause instanceof Error ? cause.message : 'Could not resume the microphone.' });
+      setNotice({ type: 'error', text: `Speech recognition is still running, but the audio meter could not resume: ${cause instanceof Error ? cause.message : 'Microphone meter unavailable.'}` });
     }
   };
 
