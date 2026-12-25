@@ -95,6 +95,15 @@ async function writeIndexedCredentials(credentials: SessionCredentials): Promise
     request.onerror = () => { db.close(); reject(request.error ?? new Error('Could not save OBS credentials.')); };
   });
 }
+async function removeIndexedCredentials(): Promise<void> {
+  try {
+    const db = await openCredentialsDb();
+    await new Promise<void>((resolve) => {
+      const request = db.transaction(CREDENTIALS_STORE, 'readwrite').objectStore(CREDENTIALS_STORE).delete(CREDENTIALS_KEY);
+      request.onsuccess = request.onerror = () => { db.close(); resolve(); };
+    });
+  } catch { /* Browser storage may be unavailable. */ }
+}
 function createOverlayUrl(credentials: SessionCredentials): string {
   return `${window.location.origin}/overlay/${credentials.overlayToken}`;
 }
@@ -182,6 +191,7 @@ export function StudioPage() {
     setOverlaySyncState('idle');
     syncSignatureRef.current = '';
     removeSavedCredentials();
+    void removeIndexedCredentials();
     setNotice({ type: 'info', text: 'Session ended. Your microphone has been released.' });
   };
 
